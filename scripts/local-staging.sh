@@ -126,7 +126,8 @@ start() {
     sed -i "s#^APP_URL=.*#APP_URL=https://$ip:$PORT#" "$S/app/.env"
     start_db
     # Threaded Apache can lose .env values when requests overlap, so read them once here.
-    (cd "$S/app" && php artisan config:cache --quiet)
+    # Preparing the page templates here also stops the first visitors from colliding over them.
+    (cd "$S/app" && php artisan config:cache --quiet && php artisan view:cache --quiet)
     cat > "$S/httpd.conf" <<CONF
 ServerRoot "C:/xampp/apache"
 $listen
