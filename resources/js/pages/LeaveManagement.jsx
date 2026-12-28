@@ -15,12 +15,14 @@ import {
 import api from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
+import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 
 const STATUS_BADGE = {
     pending: 'warning',
     approved: 'success',
     rejected: 'danger',
+    cancelled: 'secondary',
 };
 
 function formatRange(from, to, isHalf, halfType) {
@@ -35,7 +37,9 @@ function formatRange(from, to, isHalf, halfType) {
 }
 
 function Requests() {
+    const { can } = useAuth();
     const { pollNow } = useNotifications();
+    const canDecide = can('leave.approve');
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
     const [status, setStatus] = useState('pending');
@@ -44,6 +48,10 @@ function Requests() {
     const [processing, setProcessing] = useState(false);
     const [rejectTarget, setRejectTarget] = useState(null);
     const [remarks, setRemarks] = useState('');
+    // 'reject' or 'cancel' for rejectTarget
+    const [closing, setClosing] = useState('reject');
+    const [overrideReason, setOverrideReason] = useState('');
+    const [approveError, setApproveError] = useState('');
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -61,18 +69,21 @@ function Requests() {
 
     useEffect(() => { load(); }, [load]);
 
-    const approve = async () => {
+    const openApprove = (request) => { setActionTarget(request); setOverrideReason(''); setApproveError(''); };
+    const openClose = (request, action) => { setRejectTarget(request); setClosing(action); setRemarks(''); };
+
+    const approve = async (e) => {
+        e.preventDefault();
         if (!actionTarget) return;
         setProcessing(true);
         try {
-            await api.put(`/leave/requests/${actionTarget.id}/approve`);
+            await api.put(`/leave/requests/${actionTarget.id}/approve`, { override_reason: overrideReason || null });
             setAlert({ type: 'success', message: 'Leave approved and attendance updated.' });
             setActionTarget(null);
             load();
             window.setTimeout(() => pollNow(), 500);
         } catch (err) {
-            setAlert({ type: 'danger', message: err.response?.data?.message || 'Approve failed.' });
-            setActionTarget(null);
+            setApproveError(err.response?.data?.message || 'Approve failed.');
         } finally {
             setProcessing(false);
         }
@@ -83,14 +94,17 @@ function Requests() {
         if (!rejectTarget) return;
         setProcessing(true);
         try {
-            await api.put(`/leave/requests/${rejectTarget.id}/reject`, { admin_remarks: remarks });
-            setAlert({ type: 'success', message: 'Leave request rejected.' });
+            const { data } = closing === 'cancel'
+                ? await api.post(`/leave/requests/${rejectTarget.id}/cancel`, { reason: remarks })
+                : await api.put(`/leave/requests/${rejectTarget.id}/reject`, { admin_remarks: remarks });
+            setAlert({ type: 'success', message: data.message });
             setRejectTarget(null);
             setRemarks('');
             load();
             window.setTimeout(() => pollNow(), 500);
         } catch (err) {
-            setAlert({ type: 'danger', message: err.response?.data?.message || 'Reject failed.' });
+            setAlert({ type: 'danger', message: err.response?.data?.message || 'Could not save.' });
+            setRejectTarget(null);
         } finally {
             setProcessing(false);
         }
@@ -112,6 +126,7 @@ function Requests() {
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
                         <option value="rejected">Rejected</option>
+                        <option value="cancelled">Cancelled</option>
                     </Form.Select>
                 </Card.Body>
             </Card>
@@ -146,7 +161,10 @@ function Requests() {
                                         </td>
                                         <td>{r.leave_type?.code || r.leave_type?.name}</td>
                                         <td>{formatRange(r.from_date, r.to_date, r.is_half_day, r.half_day_type)}</td>
-                                        <td>{r.days}</td>
+                                        <td>
+                                            {r.days}
+                                            {r.exception_requested && <Badge bg="info" className="ms-2">Over balance</Badge>}
+                                        </td>
                                         <td className="text-muted" style={{ maxWidth: 220 }}>
                                             {r.reason || '—'}
                                         </td>
@@ -154,28 +172,40 @@ function Requests() {
                                             <Badge bg={STATUS_BADGE[r.status]}>{r.status}</Badge>
                                         </td>
                                         <td className="text-end">
-                                            {r.status === 'pending' ? (
+                                            {canDecide && r.status === 'pending' ? (
                                                 <>
                                                     <Button
                                                         variant="outline-success"
                                                         size="sm"
                                                         className="me-2"
-                                                        onClick={() => setActionTarget(r)}
+                                                        onClick={() => openApprove(r)}
                                                     >
                                                         Approve
                                                     </Button>
                                                     <Button
                                                         variant="outline-danger"
                                                         size="sm"
-                                                        onClick={() => setRejectTarget(r)}
+                                                        onClick={() => openClose(r, 'reject')}
                                                     >
                                                         Reject
                                                     </Button>
                                                 </>
                                             ) : (
-                                                <small className="text-muted">
-                                                    {r.approver?.name ? `by ${r.approver.name}` : '—'}
-                                                </small>
+                                                <>
+                                                    <small className="text-muted">
+                                                        {r.approver?.name ? `by ${r.approver.name}` : '—'}
+                                                    </small>
+                                                    {canDecide && r.status === 'approved' && (
+                                                        <Button
+                                                            variant="outline-danger"
+                                                            size="sm"
+                                                            className="ms-2"
+                                                            onClick={() => openClose(r, 'cancel')}
+                                                        >
+                                                            Cancel
+                                                        </Button>
+                                                    )}
+                                                </>
                                             )}
                                         </td>
                                     </tr>
@@ -186,25 +216,42 @@ function Requests() {
                 </Card.Body>
             </Card>
 
-            <ConfirmModal
-                show={!!actionTarget}
-                title="Approve Leave"
-                message={`Approve ${actionTarget?.days} day(s) leave for ${actionTarget?.employee?.first_name}? The attendance sheet will be marked accordingly.`}
-                confirmLabel="Approve"
-                confirmVariant="success"
-                loading={processing}
-                onConfirm={approve}
-                onCancel={() => setActionTarget(null)}
-            />
+            <Modal show={!!actionTarget} onHide={() => setActionTarget(null)} centered>
+                <Form onSubmit={approve}>
+                    <Modal.Header closeButton>
+                        <Modal.Title>Approve Leave</Modal.Title>
+                    </Modal.Header>
+                    <Modal.Body>
+                        <p>
+                            Approve {actionTarget?.days} day(s) leave for {actionTarget?.employee?.first_name}?
+                            The attendance sheet will be marked accordingly.
+                        </p>
+                        {approveError && <Alert variant="danger">{approveError}</Alert>}
+                        {can('leave.override') && (actionTarget?.exception_requested || approveError) && (
+                            <Form.Group controlId="override-reason">
+                                <Form.Label>Reason for allowing leave beyond the balance</Form.Label>
+                                <Form.Control as="textarea" rows={2} maxLength={500} value={overrideReason}
+                                    onChange={(e) => setOverrideReason(e.target.value)} />
+                            </Form.Group>
+                        )}
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <Button variant="secondary" onClick={() => setActionTarget(null)} disabled={processing}>Close</Button>
+                        <Button type="submit" variant="success" disabled={processing}>{processing ? 'Approving...' : 'Approve'}</Button>
+                    </Modal.Footer>
+                </Form>
+            </Modal>
 
             <Modal show={!!rejectTarget} onHide={() => setRejectTarget(null)} centered>
                 <Form onSubmit={reject}>
                     <Modal.Header closeButton>
-                        <Modal.Title>Reject Leave</Modal.Title>
+                        <Modal.Title>{closing === 'cancel' ? 'Cancel Leave' : 'Reject Leave'}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                         <p className="text-muted">
-                            Rejecting {rejectTarget?.days} day(s) for {rejectTarget?.employee?.first_name}.
+                            {closing === 'cancel'
+                                ? `Cancel ${rejectTarget?.days} approved day(s) for ${rejectTarget?.employee?.first_name}? The leave balance and attendance are put back.`
+                                : `Rejecting ${rejectTarget?.days} day(s) for ${rejectTarget?.employee?.first_name}.`}
                         </p>
                         <Form.Group>
                             <Form.Label>Remarks (optional)</Form.Label>
@@ -218,10 +265,10 @@ function Requests() {
                     </Modal.Body>
                     <Modal.Footer>
                         <Button variant="secondary" onClick={() => setRejectTarget(null)} disabled={processing}>
-                            Cancel
+                            Close
                         </Button>
                         <Button type="submit" variant="danger" disabled={processing}>
-                            {processing ? 'Rejecting...' : 'Reject'}
+                            {processing ? 'Saving...' : closing === 'cancel' ? 'Cancel Leave' : 'Reject'}
                         </Button>
                     </Modal.Footer>
                 </Form>
@@ -458,6 +505,8 @@ function LeaveTypes() {
 }
 
 export default function LeaveManagement() {
+    const { can, isAdmin } = useAuth();
+    const showTypes = isAdmin && can('leave.create', 'leave.edit', 'leave.delete');
     const [tab, setTab] = useState('requests');
 
     return (
@@ -471,9 +520,11 @@ export default function LeaveManagement() {
                 <Nav.Item>
                     <Nav.Link eventKey="requests">Requests</Nav.Link>
                 </Nav.Item>
-                <Nav.Item>
-                    <Nav.Link eventKey="types">Leave Types</Nav.Link>
-                </Nav.Item>
+                {showTypes && (
+                    <Nav.Item>
+                        <Nav.Link eventKey="types">Leave Types</Nav.Link>
+                    </Nav.Item>
+                )}
             </Nav>
 
             {tab === 'requests' ? <Requests /> : <LeaveTypes />}

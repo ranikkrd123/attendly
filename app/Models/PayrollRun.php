@@ -13,6 +13,7 @@ class PayrollRun extends Model
         'year',
         'status',
         'generated_by',
+        'calculated_at',
         'locked_by',
         'locked_at',
         'notes',
@@ -24,7 +25,20 @@ class PayrollRun extends Model
             'month' => 'integer',
             'year' => 'integer',
             'locked_at' => 'datetime',
+            'calculated_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $refuse = function (PayrollRun $run) {
+            if ($run->getOriginal('status') === 'locked') {
+                throw new \LogicException('A locked payroll cannot be changed.');
+            }
+        };
+
+        static::updating($refuse);
+        static::deleting($refuse);
     }
 
     public function payslips(): HasMany

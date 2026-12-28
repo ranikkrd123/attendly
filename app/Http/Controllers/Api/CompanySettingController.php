@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CompanySetting;
+use App\Services\AuditService;
+use App\Support\BusinessTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,14 +14,7 @@ class CompanySettingController extends Controller
 {
     private const WORKING_DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-    private const TIMEZONES = [
-        'Asia/Kolkata',
-        'Asia/Dubai',
-        'Asia/Singapore',
-        'Europe/London',
-        'America/New_York',
-        'UTC',
-    ];
+    public function __construct(private readonly AuditService $audit) {}
 
     public function show(): JsonResponse
     {
@@ -46,7 +41,8 @@ class CompanySettingController extends Controller
     public function options(): JsonResponse
     {
         return response()->json([
-            'timezones' => self::TIMEZONES,
+            // Fixed by APP_TIMEZONE. Changing it would move the dates of past attendance.
+            'timezones' => [BusinessTime::timezone()],
             'currencies' => [
                 ['code' => 'INR', 'symbol' => '₹', 'label' => 'Indian Rupee (INR)'],
                 ['code' => 'USD', 'symbol' => '$', 'label' => 'US Dollar (USD)'],
@@ -77,7 +73,7 @@ class CompanySettingController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'website' => ['nullable', 'string', 'max:255'],
-            'timezone' => ['sometimes', 'required', 'string', Rule::in(self::TIMEZONES)],
+            'timezone' => ['sometimes', 'required', 'string', Rule::in([BusinessTime::timezone()])],
             'currency' => ['sometimes', 'required', 'string', 'size:3'],
             'currency_symbol' => ['sometimes', 'required', 'string', 'max:5'],
             'date_format' => ['sometimes', 'required', 'string', 'max:20'],
@@ -106,7 +102,9 @@ class CompanySettingController extends Controller
             $validated['smtp_encryption'] = null;
         }
 
+        $before = $settings->attributesToArray();
         $settings->update($validated);
+        $this->audit->logChanges('settings.updated', $settings, $before);
 
         return response()->json([
             'message' => 'Settings saved successfully.',

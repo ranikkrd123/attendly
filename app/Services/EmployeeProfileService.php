@@ -183,6 +183,7 @@ class EmployeeProfileService
             "{$name} ({$employee->employee_code}) completed onboarding at 100%.",
             '/employees',
             'profile',
+            'employees.view',
         );
 
         $recipients = collect(explode(',', (string) config('employee_profile.hr_notification_email')))

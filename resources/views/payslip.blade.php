@@ -94,7 +94,10 @@
         @if ($payslip->lop_amount > 0)
             <tr><td>Loss of Pay ({{ rtrim(rtrim((string) $payslip->lop_days, '0'), '.') }} day/s)</td><td class="amount">{{ $rupees($payslip->lop_amount) }}</td></tr>
         @endif
-        <tr class="totals"><td>Total Deductions</td><td class="amount">{{ $rupees($payslip->fixed_deductions + $payslip->lop_amount) }}</td></tr>
+        @if ($payslip->not_employed_amount > 0)
+            <tr><td>Days before joining / after exit ({{ rtrim(rtrim((string) $payslip->not_employed_days, '0'), '.') }} day/s)</td><td class="amount">{{ $rupees($payslip->not_employed_amount) }}</td></tr>
+        @endif
+        <tr class="totals"><td>Total Deductions</td><td class="amount">{{ $rupees($payslip->fixed_deductions + $payslip->lop_amount + $payslip->not_employed_amount) }}</td></tr>
     </tbody>
 </table>
 
@@ -124,7 +127,7 @@
 </table>
 
 <div class="footer">
-    This is a computer-generated payslip and does not require a signature. Generated on {{ now()->format('d M Y, H:i') }}.
+    This is a computer-generated payslip and does not require a signature. Generated on {{ \App\Support\BusinessTime::now()->format('d M Y, H:i') }}.
 </div>
 </body>
 </html>

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\BusinessTime;
+use App\Casts\DateOnly;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -24,7 +26,7 @@ class Announcement extends Model
     {
         return [
             'published_at' => 'datetime',
-            'expires_at' => 'date',
+            'expires_at' => DateOnly::class,
         ];
     }
 
@@ -41,7 +43,7 @@ class Announcement extends Model
     /** Visible to employees: published, not expired. */
     public function scopePublished(Builder $query): Builder
     {
-        $today = Carbon::today();
+        $today = BusinessTime::today();
 
         return $query
             ->where('status', 'published')

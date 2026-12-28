@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,7 @@ class SalaryStructure extends Model
         'employee_id',
         'effective_from',
         'is_active',
+        'superseded_at',
         'remarks',
         'pf_applicable',
         'esi_applicable',
@@ -22,8 +24,9 @@ class SalaryStructure extends Model
     protected function casts(): array
     {
         return [
-            'effective_from' => 'date',
+            'effective_from' => DateOnly::class,
             'is_active' => 'boolean',
+            'superseded_at' => 'datetime',
             'pf_applicable' => 'boolean',
             'esi_applicable' => 'boolean',
             'pt_applicable' => 'boolean',

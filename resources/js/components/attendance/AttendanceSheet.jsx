@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
 import api from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { todayString } from '../../utils/dates';
 import { MONTHS, STATUS_META, statusMeta } from '../../utils/attendance';
 import CorrectionModal from './CorrectionModal';
 
-const today = new Date();
 
 export default function AttendanceSheet() {
+    const { can, isAdmin } = useAuth();
     const [month, setMonth] = useState(7);
     const [year, setYear] = useState(2025);
     const [departmentId, setDepartmentId] = useState('');
@@ -47,10 +49,11 @@ export default function AttendanceSheet() {
         [sheet]
     );
 
+    const canEdit = isAdmin && can('attendance.edit') && !sheet?.is_locked;
+
     const openCell = async (employeeId, day, cell) => {
         const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const cellDate = new Date(date);
-        if (cellDate > today) return; // no correction for future days
+        if (!canEdit || cell?.status === 'not_employed' || date > todayString()) return;
 
         if (cell?.daily_id) {
             setCorrectionId(cell.daily_id);
@@ -59,8 +62,8 @@ export default function AttendanceSheet() {
         try {
             const { data } = await api.post('/attendance/daily/ensure', { employee_id: employeeId, date });
             setCorrectionId(data.data.id);
-        } catch {
-            setAlert({ type: 'danger', message: 'Could not open that day for editing.' });
+        } catch (err) {
+            setAlert({ type: 'danger', message: err.response?.data?.message || 'Could not open that day for editing.' });
         }
     };
 
@@ -116,13 +119,19 @@ export default function AttendanceSheet() {
                             </Form.Select>
                         </Col>
                         <Col md={3} className="text-md-end">
-                            <Button variant="outline-success" onClick={handleExport} disabled={exporting || !sheet}>
-                                {exporting ? 'Exporting...' : 'Export Excel'}
-                            </Button>
+                            {can('attendance.export') && (
+                                <Button variant="outline-success" onClick={handleExport} disabled={exporting || !sheet}>
+                                    {exporting ? 'Exporting...' : 'Export Excel'}
+                                </Button>
+                            )}
                         </Col>
                     </Row>
                 </Card.Body>
             </Card>
+
+            {sheet?.is_locked && (
+                <Alert variant="info">Payroll for this month is locked, so attendance cannot be changed.</Alert>
+            )}
 
             <div className="attendance-legend mb-3">
                 {Object.entries(STATUS_META).map(([key, meta]) => (
@@ -181,7 +190,7 @@ export default function AttendanceSheet() {
                                                     style={{
                                                         background: meta.bg,
                                                         color: meta.color,
-                                                        cursor: 'pointer',
+                                                        cursor: canEdit ? 'pointer' : 'default',
                                                         fontWeight: 600,
                                                         position: 'relative',
                                                     }}

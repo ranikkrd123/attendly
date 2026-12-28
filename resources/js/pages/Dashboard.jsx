@@ -145,10 +145,12 @@ function AdminDashboard({ data }) {
                     <StatCard icon={<CalendarCheckFill />} colorClass="soft-blue" label="On Leave"
                         value={s.on_leave_today} to="/leave" />
                 </Col>
-                <Col xl={2} md={4} sm={6}>
-                    <StatCard icon={<CashStack />} colorClass="soft-teal" label="Payroll This Month"
-                        value={money(s.payroll_this_month)} to="/payroll" />
-                </Col>
+                {s.payroll_this_month !== null && (
+                    <Col xl={2} md={4} sm={6}>
+                        <StatCard icon={<CashStack />} colorClass="soft-teal" label="Payroll This Month"
+                            value={money(s.payroll_this_month)} to="/payroll" />
+                    </Col>
+                )}
             </Row>
 
             <Row className="g-3 mb-3">

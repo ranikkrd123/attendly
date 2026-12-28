@@ -2,24 +2,35 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Employee;
-use App\Models\SalaryStructure;
+use App\Models\Role;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\AccountAccessService;
+use App\Services\AuditService;
 use App\Services\EmployeeProfileService;
+use App\Services\RoleGuardService;
+use App\Services\SalaryStructureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password as PasswordRule;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeController extends Controller
 {
     public function __construct(
         private readonly EmployeeProfileService $profiles,
+        private readonly SalaryStructureService $structures,
+        private readonly AccountAccessService $access,
+        private readonly RoleGuardService $guard,
+        private readonly AuditService $audit,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -75,8 +86,8 @@ class EmployeeController extends Controller
 
     public function stats(): JsonResponse
     {
-        $today = now()->toDateString();
-        $monthStart = now()->startOfMonth()->toDateString();
+        $today = BusinessTime::todayString();
+        $monthStart = BusinessTime::today()->startOfMonth()->toDateString();
 
         $onLeave = \App\Models\LeaveRequest::where('status', 'approved')
             ->whereDate('from_date', '<=', $today)
@@ -98,18 +109,13 @@ class EmployeeController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $this->validateEmployee($request);
+        $salary = $this->salaryInput($request);
 
-        $employee = DB::transaction(function () use ($validated, $request) {
+        $employee = DB::transaction(function () use ($validated, $request, $salary) {
             $user = null;
 
             if ($request->boolean('create_account')) {
-                $user = User::create([
-                    'name' => trim($validated['first_name'].' '.($validated['last_name'] ?? '')),
-                    'email' => $validated['email'],
-                    'password' => Hash::make($request->input('password', 'password')),
-                    'role' => 'employee',
-                    'email_verified_at' => now(),
-                ]);
+                $user = $this->createLogin($validated);
             }
 
             $employee = Employee::create([
@@ -117,9 +123,11 @@ class EmployeeController extends Controller
                 'user_id' => $user?->id,
             ]);
 
-            if ($request->boolean('salary_structure.enabled')) {
-                $this->saveSalaryStructure($employee, $this->validateSalaryStructure($request));
+            if ($salary) {
+                $this->structures->create($employee, $salary);
             }
+
+            $this->audit->log('employee.created', $employee, null, $employee->attributesToArray());
 
             return $employee;
         });
@@ -130,8 +138,11 @@ class EmployeeController extends Controller
         ], 201);
     }
 
-    public function show(Employee $employee): JsonResponse
+    public function show(Request $request, Employee $employee): JsonResponse
     {
+        $canSeeSalary = $request->user()->hasPermission('salary_structures.view');
+        $canSeeDocuments = $request->user()->hasPermission('documents.view');
+
         $employee->load([
             'department:id,name',
             'designation:id,name',
@@ -141,14 +152,14 @@ class EmployeeController extends Controller
             'documents',
         ]);
 
-        $structure = $employee->salaryStructures()
-            ->where('is_active', true)
-            ->with('components')
-            ->orderByDesc('effective_from')
-            ->first();
+        $structure = $canSeeSalary
+            ? $employee->salaryStructures()->where('is_active', true)->with('components')->orderByDesc('effective_from')->first()
+            : null;
+        $profile = $canSeeDocuments ? $this->profiles->calculate($employee) : $this->profiles->summary($employee) + ['items' => []];
 
         return response()->json([
-            'data' => array_merge($employee->toArray(), [
+            'data' => array_merge($employee->makeHidden($canSeeDocuments ? [] : ['documents'])->toArray(), [
+                'can_view_salary' => $canSeeSalary,
                 'has_profile_photo' => $employee->hasProfilePhoto(),
                 'department' => $employee->department,
                 'designation' => $employee->designation,
@@ -171,7 +182,7 @@ class EmployeeController extends Controller
                         'amount' => (float) $c->amount,
                     ])->values(),
                 ] : null,
-                'profile' => $this->profiles->calculate($employee),
+                'profile' => $profile,
             ]),
         ]);
     }
@@ -179,31 +190,34 @@ class EmployeeController extends Controller
     public function update(Request $request, Employee $employee): JsonResponse
     {
         $validated = $this->validateEmployee($request, $employee);
+        $salary = $this->salaryInput($request);
 
-        DB::transaction(function () use ($employee, $validated, $request) {
+        if ($validated['status'] !== $employee->status) {
+            throw ValidationException::withMessages(['status' => ['Use Archive or Restore to change whether an employee is active.']]);
+        }
+
+        if ($employee->user) {
+            $this->guard->assertCanManageUser($request->user(), $employee->user);
+        }
+
+        DB::transaction(function () use ($employee, $validated, $request, $salary) {
+            $before = $employee->attributesToArray();
             $employee->update(collect($validated)->except(['password', 'create_account', 'salary_structure'])->toArray());
-
-            $fullName = trim($validated['first_name'].' '.($validated['last_name'] ?? ''));
 
             if ($employee->user) {
                 $employee->user->update([
-                    'name' => $fullName,
+                    'name' => $employee->full_name,
                     'email' => $validated['email'],
                 ]);
             } elseif ($request->boolean('create_account')) {
-                $user = User::create([
-                    'name' => $fullName,
-                    'email' => $validated['email'],
-                    'password' => Hash::make($request->input('password', 'password')),
-                    'role' => 'employee',
-                    'email_verified_at' => now(),
-                ]);
-                $employee->update(['user_id' => $user->id]);
+                $employee->update(['user_id' => $this->createLogin($validated)->id]);
             }
 
-            if ($request->boolean('salary_structure.enabled')) {
-                $this->saveSalaryStructure($employee, $this->validateSalaryStructure($request));
+            if ($salary) {
+                $this->structures->create($employee, $salary);
             }
+
+            $this->audit->logChanges('employee.updated', $employee, $before);
         });
 
         return response()->json([
@@ -212,25 +226,95 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function destroy(Employee $employee): JsonResponse
+    /** Record that someone has left. Their history stays and their access ends at once. */
+    public function archive(Request $request, Employee $employee): JsonResponse
     {
-        DB::transaction(function () use ($employee) {
-            $employee->user?->delete();
-            $employee->delete();
+        $validated = $request->validate([
+            'exit_date' => ['required', 'date', 'before_or_equal:'.BusinessTime::todayString()],
+            'reason' => ['required', 'string', 'max:500'],
+        ], ['exit_date.before_or_equal' => 'Archive the employee on or after their last working day.']);
+
+        if ($employee->user) {
+            abort_if($employee->user->is($request->user()), 403, 'You cannot archive your own record.');
+            $this->guard->assertCanManageUser($request->user(), $employee->user);
+        }
+
+        DB::transaction(function () use ($employee, $validated, $request) {
+            $employee = Employee::lockForUpdate()->findOrFail($employee->id);
+            abort_if($employee->status !== 'active', 422, 'This employee is already archived.');
+
+            if ($employee->joining_date && $employee->joining_date->gt($validated['exit_date'])) {
+                throw ValidationException::withMessages(['exit_date' => ['The exit date is before the joining date.']]);
+            }
+
+            $before = $employee->attributesToArray();
+            $employee->update([
+                'status' => 'inactive',
+                'exit_date' => $validated['exit_date'],
+                'exit_reason' => $validated['reason'],
+                'archived_at' => now(),
+                'archived_by' => $request->user()->id,
+            ]);
+
+            if ($employee->user) {
+                $this->access->deactivate($employee->user);
+            }
+
+            $this->audit->logChanges('employee.archived', $employee, $before, $validated['reason']);
         });
 
-        return response()->json(['message' => 'Employee deleted successfully.']);
+        return response()->json(['message' => 'Employee archived. Their login is disabled and their records are kept.', 'data' => $employee->fresh()]);
+    }
+
+    public function restore(Request $request, Employee $employee): JsonResponse
+    {
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+
+        if ($employee->user) {
+            $this->guard->assertCanManageUser($request->user(), $employee->user);
+        }
+
+        DB::transaction(function () use ($employee, $validated) {
+            $employee = Employee::lockForUpdate()->findOrFail($employee->id);
+            abort_if($employee->status === 'active', 422, 'This employee is already active.');
+
+            $before = $employee->attributesToArray();
+            $employee->update(['status' => 'active', 'exit_date' => null, 'exit_reason' => null, 'archived_at' => null, 'archived_by' => null]);
+
+            if ($employee->user) {
+                $this->access->activate($employee->user);
+            }
+
+            $this->audit->logChanges('employee.restored', $employee, $before, $validated['reason']);
+        });
+
+        return response()->json(['message' => 'Employee restored.', 'data' => $employee->fresh()]);
+    }
+
+    /** @param  array<string, mixed>  $validated */
+    private function createLogin(array $validated): User
+    {
+        return User::create([
+            'name' => trim($validated['first_name'].' '.($validated['last_name'] ?? '')),
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => 'employee',
+            'role_id' => Role::where('slug', 'employee')->value('id'),
+            'email_verified_at' => now(),
+        ]);
     }
 
     private function validateEmployee(Request $request, ?Employee $employee = null): array
     {
         $employeeId = $employee?->id;
+        $needsLogin = $request->boolean('create_account') && ! $employee?->user_id;
 
         return $request->validate([
             'employee_code' => ['required', 'string', 'max:50', Rule::unique('employees', 'employee_code')->ignore($employeeId)],
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employeeId)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employeeId),
+                ...($employee?->user_id || $needsLogin ? [Rule::unique('users', 'email')->ignore($employee?->user_id)] : [])],
             'phone' => ['nullable', 'string', 'max:20'],
             'whatsapp_phone' => ['nullable', 'string', 'max:20'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
@@ -246,17 +330,23 @@ class EmployeeController extends Controller
             ])),
             'shift_id' => ['nullable', 'exists:shifts,id'],
             'joining_date' => ['nullable', 'date'],
-            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'status' => ['required', Rule::in($employee ? ['active', 'inactive'] : ['active'])],
             'create_account' => ['boolean'],
-            'password' => ['nullable', 'string', 'min:8'],
+            'password' => [$needsLogin ? 'required' : 'nullable', 'string', PasswordRule::defaults()],
             'salary_structure' => ['sometimes', 'array'],
             'salary_structure.enabled' => ['sometimes', 'boolean'],
         ]);
     }
 
-    /** @return array<string, mixed> */
-    private function validateSalaryStructure(Request $request): array
+    /** @return array<string, mixed>|null */
+    private function salaryInput(Request $request): ?array
     {
+        if (! $request->boolean('salary_structure.enabled')) {
+            return null;
+        }
+
+        abort_unless($request->user()->hasPermission('salary_structures.create'), 403, 'You do not have permission to set salaries.');
+
         return $request->validate([
             'salary_structure.effective_from' => ['required', 'date'],
             'salary_structure.remarks' => ['nullable', 'string', 'max:255'],
@@ -268,33 +358,6 @@ class EmployeeController extends Controller
             'salary_structure.components.*.category' => ['required', 'in:earning,deduction'],
             'salary_structure.components.*.name' => ['required', 'string', 'max:100'],
             'salary_structure.components.*.amount' => ['required', 'numeric', 'min:0'],
-        ]);
-    }
-
-    /** @param  array<string, mixed>  $validated  Keys prefixed with salary_structure. */
-    private function saveSalaryStructure(Employee $employee, array $validated): void
-    {
-        $payload = $validated['salary_structure'];
-
-        $employee->salaryStructures()->where('is_active', true)->update(['is_active' => false]);
-
-        $structure = $employee->salaryStructures()->create([
-            'effective_from' => $payload['effective_from'],
-            'is_active' => true,
-            'remarks' => $payload['remarks'] ?? null,
-            'pf_applicable' => $payload['pf_applicable'],
-            'esi_applicable' => $payload['esi_applicable'],
-            'pt_applicable' => $payload['pt_applicable'],
-            'tds_amount' => $payload['tds_amount'],
-        ]);
-
-        foreach (array_values($payload['components']) as $i => $component) {
-            $structure->components()->create([
-                'category' => $component['category'],
-                'name' => $component['name'],
-                'amount' => $component['amount'],
-                'sort_order' => $i,
-            ]);
-        }
+        ])['salary_structure'];
     }
 }

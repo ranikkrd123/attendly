@@ -14,6 +14,8 @@ import {
 } from 'react-bootstrap';
 import api from '../api/client';
 import { formatINR } from '../utils/format';
+import { useAuth } from '../context/AuthContext';
+import { todayString } from '../utils/dates';
 import PageHeader from '../components/ui/PageHeader';
 
 const blankComponent = (category) => ({ category, name: '', amount: '' });
@@ -24,6 +26,7 @@ const defaultEarnings = [
 ];
 
 export default function SalaryStructures() {
+    const { can } = useAuth();
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
@@ -32,6 +35,7 @@ export default function SalaryStructures() {
     const [showModal, setShowModal] = useState(false);
     const [activeEmp, setActiveEmp] = useState(null);
     const [structureId, setStructureId] = useState(null);
+    const [savedFrom, setSavedFrom] = useState('');
     const [effectiveFrom, setEffectiveFrom] = useState('');
     const [remarks, setRemarks] = useState('');
     const [statutory, setStatutory] = useState({ pf_applicable: true, esi_applicable: true, pt_applicable: true, tds_amount: '' });
@@ -64,6 +68,7 @@ export default function SalaryStructures() {
             if (data.structure) {
                 setStructureId(data.structure.id);
                 setEffectiveFrom(data.structure.effective_from?.slice(0, 10) || '');
+                setSavedFrom(data.structure.effective_from?.slice(0, 10) || '');
                 setRemarks(data.structure.remarks || '');
                 setStatutory({
                     pf_applicable: !!data.structure.pf_applicable,
@@ -78,7 +83,7 @@ export default function SalaryStructures() {
                 })));
             } else {
                 setStructureId(null);
-                setEffectiveFrom(new Date().toISOString().slice(0, 10));
+                setEffectiveFrom(todayString());
                 setRemarks('');
                 setStatutory({ pf_applicable: true, esi_applicable: true, pt_applicable: true, tds_amount: '' });
                 setComponents(defaultEarnings.map((c) => ({ ...c })));
@@ -103,6 +108,10 @@ export default function SalaryStructures() {
     const grossTotal = earnings.reduce((s, c) => s + (Number(c.amount) || 0), 0);
     const dedTotal = deductions.reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
+    // A new date is a revision: the old salary stays on record for earlier months.
+    const isRevision = !!structureId && effectiveFrom !== savedFrom;
+    const canSave = can(structureId && !isRevision ? 'salary_structures.edit' : 'salary_structures.create');
+
     const handleSave = async (e) => {
         e.preventDefault();
         setSaving(true);
@@ -119,7 +128,7 @@ export default function SalaryStructures() {
                 .map((c) => ({ category: c.category, name: c.name, amount: Number(c.amount) })),
         };
         try {
-            if (structureId) {
+            if (structureId && !isRevision) {
                 await api.put(`/salary-structures/${structureId}`, payload);
             } else {
                 await api.post(`/salary-structures/employee/${activeEmp.employee_id}`, payload);
@@ -256,6 +265,13 @@ export default function SalaryStructures() {
                                             onChange={(e) => setEffectiveFrom(e.target.value)}
                                             required
                                         />
+                                        {structureId && (
+                                            <Form.Text className="text-muted">
+                                                {isRevision
+                                                    ? 'Saves a new revision. Earlier months keep the old salary.'
+                                                    : 'For a raise, change this date. Keeping it corrects the current salary.'}
+                                            </Form.Text>
+                                        )}
                                     </Col>
                                     <Col md={7}>
                                         <Form.Label>Remarks</Form.Label>
@@ -350,8 +366,8 @@ export default function SalaryStructures() {
                     </Modal.Body>
                     <Modal.Footer>
                         <Button variant="secondary" onClick={() => setShowModal(false)} disabled={saving}>Cancel</Button>
-                        <Button type="submit" variant="primary" disabled={saving || modalLoading}>
-                            {saving ? 'Saving...' : 'Save Structure'}
+                        <Button type="submit" variant="primary" disabled={saving || modalLoading || !canSave}>
+                            {saving ? 'Saving...' : isRevision ? 'Save Revision' : 'Save Structure'}
                         </Button>
                     </Modal.Footer>
                 </Form>

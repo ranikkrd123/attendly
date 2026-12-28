@@ -2,8 +2,8 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import { useAuth } from '../context/AuthContext';
 
-export default function ProtectedRoute({ adminOnly = false }) {
-    const { user, loading, isAdmin } = useAuth();
+export default function ProtectedRoute({ adminOnly = false, permission }) {
+    const { user, loading, isAdmin, can } = useAuth();
 
     if (loading) {
         return (
@@ -19,7 +19,7 @@ export default function ProtectedRoute({ adminOnly = false }) {
         return <Navigate to="/login" replace />;
     }
 
-    if (adminOnly && !isAdmin) {
+    if ((adminOnly && !isAdmin) || (permission && !can(permission))) {
         return <Navigate to="/dashboard" replace />;
     }
 

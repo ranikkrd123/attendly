@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AnnouncementAttachment;
@@ -18,7 +19,7 @@ class AnnouncementController extends Controller
     ) {}
     public function stats(): JsonResponse
     {
-        $today = now()->toDateString();
+        $today = BusinessTime::todayString();
 
         return response()->json([
             'total' => Announcement::count(),
@@ -27,14 +28,14 @@ class AnnouncementController extends Controller
             'archived' => Announcement::where('status', 'archived')->count(),
             'expiring_soon' => Announcement::where('status', 'published')
                 ->whereNotNull('expires_at')
-                ->whereBetween('expires_at', [$today, now()->addDays(7)->toDateString()])
+                ->whereBetween('expires_at', [$today, BusinessTime::today()->addDays(7)->toDateString()])
                 ->count(),
         ]);
     }
 
     public function index(Request $request): JsonResponse
     {
-        $isAdmin = $request->user()->isAdmin();
+        $isAdmin = $this->canManage($request);
 
         $query = Announcement::query()
             ->with('author:id,name')
@@ -73,7 +74,7 @@ class AnnouncementController extends Controller
 
     public function show(Request $request, Announcement $announcement): JsonResponse
     {
-        if (! $request->user()->isAdmin() && ! $this->isVisibleToEmployee($announcement)) {
+        if (! $this->canManage($request) && ! $this->isVisibleToEmployee($announcement)) {
             return response()->json(['message' => 'Announcement not found.'], 404);
         }
 
@@ -156,7 +157,7 @@ class AnnouncementController extends Controller
     {
         $announcement = $attachment->announcement;
 
-        if (! $request->user()->isAdmin() && ! $this->isVisibleToEmployee($announcement)) {
+        if (! $this->canManage($request) && ! $this->isVisibleToEmployee($announcement)) {
             return response()->json(['message' => 'File not found.'], 404);
         }
 
@@ -227,7 +228,7 @@ class AnnouncementController extends Controller
             return false;
         }
 
-        if ($announcement->expires_at && $announcement->expires_at->lt(now()->startOfDay())) {
+        if ($announcement->expires_at && $announcement->expires_at->lt(BusinessTime::today())) {
             return false;
         }
 
@@ -259,5 +260,13 @@ class AnnouncementController extends Controller
             $type,
             $actorId,
         );
+    }
+
+    /** Drafts, expired items and view counts are only for people who manage them. */
+    private function canManage(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user->hasPermission('announcements.create') || $user->hasPermission('announcements.edit');
     }
 }

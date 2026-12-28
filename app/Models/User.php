@@ -23,6 +23,18 @@ class User extends Authenticatable
         'role_id',
     ];
 
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
+    protected static function booted(): void
+    {
+        // Deleting a user would also delete the imports, notices and announcements they created.
+        static::deleting(function () {
+            throw new \LogicException('User accounts are deactivated, not deleted.');
+        });
+    }
+
     protected $hidden = [
         'password',
         'remember_token',
@@ -33,6 +45,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'deactivated_at' => 'datetime',
         ];
     }
 
@@ -51,48 +65,28 @@ class User extends Authenticatable
         return $this->hasMany(Notification::class);
     }
 
+    /** Admin-level access to the admin area. Each action there also needs its own permission. */
     public function isAdmin(): bool
     {
-        if ($this->role === 'admin') {
-            return true;
-        }
+        $role = $this->activeRole();
 
-        return $this->relationLoaded('roleModel')
-            ? $this->roleModel?->access_level === 'admin'
-            : $this->roleModel()->where('access_level', 'admin')->exists();
+        return $role?->access_level === 'admin';
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->activeRole()?->slug === 'super_admin';
     }
 
     public function hasPermission(string $key): bool
     {
-        if ($this->role === 'admin' && ! $this->role_id) {
-            return true;
-        }
-
-        $role = $this->relationLoaded('roleModel')
-            ? $this->roleModel
-            : $this->roleModel()->with('permissions')->first();
-
-        if (! $role) {
-            return false;
-        }
-
-        if ($role->slug === 'super_admin') {
-            return true;
-        }
-
-        return $role->permissions->contains('key', $key);
+        return in_array($key, $this->permissionKeys(), true);
     }
 
     /** @return list<string> */
     public function permissionKeys(): array
     {
-        if ($this->role === 'admin' && ! $this->role_id) {
-            return Permission::pluck('key')->all();
-        }
-
-        $role = $this->relationLoaded('roleModel')
-            ? $this->roleModel
-            : $this->roleModel()->with('permissions')->first();
+        $role = $this->activeRole();
 
         if (! $role) {
             return [];
@@ -103,5 +97,25 @@ class User extends Authenticatable
         }
 
         return $role->permissions->pluck('key')->all();
+    }
+
+    /** False when the account, or the employee it belongs to, is inactive. */
+    public function canSignIn(): bool
+    {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        $employee = $this->employee()->first(['id', 'user_id', 'status']);
+
+        return ! $employee || $employee->status === 'active';
+    }
+
+    /** A missing or disabled role gives no permissions. */
+    private function activeRole(): ?Role
+    {
+        $role = $this->role_id ? $this->roleModel : null;
+
+        return $role?->is_active ? $role : null;
     }
 }

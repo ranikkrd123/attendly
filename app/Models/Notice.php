@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\BusinessTime;
+use App\Casts\DateOnly;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -30,11 +32,11 @@ class Notice extends Model
     {
         return [
             'is_pinned' => 'boolean',
-            'effective_date' => 'date',
-            'event_date' => 'date',
-            'event_end_date' => 'date',
+            'effective_date' => DateOnly::class,
+            'event_date' => DateOnly::class,
+            'event_end_date' => DateOnly::class,
             'published_at' => 'datetime',
-            'expires_at' => 'date',
+            'expires_at' => DateOnly::class,
         ];
     }
 
@@ -50,7 +52,7 @@ class Notice extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        $today = Carbon::today();
+        $today = BusinessTime::today();
 
         return $query
             ->where('status', 'published')

@@ -22,7 +22,8 @@ class AttendancePunch extends Model
     protected function casts(): array
     {
         return [
-            'punch_datetime' => 'datetime',
+            // Company-local clock time, not UTC.
+            'punch_datetime' => 'datetime:Y-m-d\TH:i:s',
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
 use App\Models\Notice;
 use App\Models\Announcement;
@@ -13,6 +14,8 @@ use App\Models\LeaveRequest;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\SalaryStructure;
+use App\Models\User;
+use App\Services\DayStatusService;
 use App\Services\EmployeeProfileService;
 use App\Services\NotificationService;
 use Carbon\Carbon;
@@ -24,18 +27,19 @@ class DashboardController extends Controller
     public function __construct(
         private readonly EmployeeProfileService $profiles,
         private readonly NotificationService $notifications,
+        private readonly DayStatusService $dayStatus,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        return $request->user()->isAdmin()
-            ? $this->adminStats()
+        return $request->user()->isAdmin() && $request->user()->hasPermission('dashboard.view')
+            ? $this->adminStats($request->user())
             : $this->employeeStats($request);
     }
 
-    private function adminStats(): JsonResponse
+    private function adminStats(User $user): JsonResponse
     {
-        $today = Carbon::today();
+        $today = BusinessTime::today();
         $monthStart = $today->copy()->startOfMonth();
 
         $employees = Employee::with('shift')->where('status', 'active')->get();
@@ -51,7 +55,7 @@ class DashboardController extends Controller
         $onLeave = 0;
 
         foreach ($employees as $employee) {
-            $status = $this->effectiveStatus(
+            $status = $this->dayStatus->resolve(
                 $todayRecords->get($employee->id)?->status,
                 $today,
                 $employee,
@@ -98,14 +102,14 @@ class DashboardController extends Controller
                 'on_leave_today' => $onLeave,
                 'pending_leaves' => $pendingLeaves,
                 'late_this_month' => $lateThisMonth,
-                'payroll_this_month' => $this->payrollThisMonth($today),
+                'payroll_this_month' => $user->hasPermission('payroll.view') ? $this->payrollThisMonth($today) : null,
             ],
             'attendance_trend' => $this->attendanceTrend($employees, $monthStart, $today),
             'leave_summary' => $this->leaveSummary($today->year),
             'department_distribution' => $this->departmentDistribution(),
             'recent_joiners' => $this->recentJoiners(),
             'work_anniversaries' => $this->workAnniversaries(),
-            'pending_requests' => $recentPending,
+            'pending_requests' => $user->hasPermission('leave.view') ? $recentPending : [],
             'upcoming_holidays' => $upcomingHolidays,
             'upcoming_birthdays' => $this->upcomingBirthdays(),
             'recent_announcements' => $this->recentAnnouncements(),
@@ -161,7 +165,7 @@ class DashboardController extends Controller
             $leave = 0;
 
             foreach ($employees as $employee) {
-                $status = $this->effectiveStatus($dayRecords->get($employee->id)?->status, $date, $employee, $isHoliday);
+                $status = $this->dayStatus->resolve($dayRecords->get($employee->id)?->status, $date, $employee, $isHoliday);
 
                 match ($status) {
                     'present', 'wfh' => $present++,
@@ -253,7 +257,7 @@ class DashboardController extends Controller
      */
     private function workAnniversaries(int $windowDays = 30): array
     {
-        $today = Carbon::today();
+        $today = BusinessTime::today();
 
         return Employee::where('status', 'active')
             ->whereNotNull('joining_date')
@@ -297,7 +301,7 @@ class DashboardController extends Controller
         $this->profiles->maybeRemindIncompleteProfile($employee, $this->notifications);
         $profile = $this->profiles->calculate($employee);
 
-        $today = Carbon::today();
+        $today = BusinessTime::today();
         $monthStart = $today->copy()->startOfMonth();
         $year = (int) $today->year;
 
@@ -320,7 +324,7 @@ class DashboardController extends Controller
             $key = $date->format('Y-m-d');
             $record = $records->get($key);
 
-            $status = $this->effectiveStatus(
+            $status = $this->dayStatus->resolve(
                 $record?->status,
                 $date,
                 $employee,
@@ -403,8 +407,8 @@ class DashboardController extends Controller
                 'priority' => $a->priority,
                 'published_at' => $a->published_at?->toIso8601String(),
                 'day_label' => $a->published_at
-                    ? $a->published_at->format('d M, Y')
-                    : $a->created_at->format('d M, Y'),
+                    ? BusinessTime::local($a->published_at)->format('d M, Y')
+                    : BusinessTime::local($a->created_at)->format('d M, Y'),
             ])
             ->all();
     }
@@ -417,7 +421,7 @@ class DashboardController extends Controller
         return Notice::query()
             ->ofType('event')
             ->published()
-            ->whereDate('event_date', '>=', now()->toDateString())
+            ->whereDate('event_date', '>=', BusinessTime::todayString())
             ->orderBy('event_date')
             ->take($limit)
             ->get(['id', 'title', 'event_date', 'event_end_date', 'location'])
@@ -459,7 +463,7 @@ class DashboardController extends Controller
      */
     private function upcomingBirthdays(int $windowDays = 30): array
     {
-        $today = Carbon::today();
+        $today = BusinessTime::today();
 
         return Employee::where('status', 'active')
             ->whereNotNull('date_of_birth')
@@ -490,31 +494,5 @@ class DashboardController extends Controller
             ->take(8)
             ->values()
             ->all();
-    }
-
-    /**
-     * Resolve a day's status using the same precedence as the attendance sheet:
-     * stored record → holiday → weekend-off (shift) → absent (past/today).
-     */
-    private function effectiveStatus(?string $recordStatus, Carbon $date, Employee $employee, bool $isHoliday): ?string
-    {
-        if ($recordStatus) {
-            return $recordStatus;
-        }
-
-        if ($isHoliday) {
-            return 'holiday';
-        }
-
-        if ($date->isWeekend() && $employee->shift?->weekend_off) {
-            return 'weekly_off';
-        }
-
-        // Only past days with no record are absent; today is still pending.
-        if ($date->lt(Carbon::today())) {
-            return 'absent';
-        }
-
-        return null;
     }
 }

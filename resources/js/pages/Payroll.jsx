@@ -15,6 +15,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import PayslipModal from '../components/payroll/PayslipModal';
 import StatutorySettingsModal from '../components/payroll/StatutorySettingsModal';
 import AdjustmentsManager from '../components/payroll/AdjustmentsManager';
+import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/ui/PageHeader';
 import { MONTHS } from '../utils/attendance';
 import { downloadBlob, formatINR } from '../utils/format';
@@ -23,9 +24,11 @@ const now = new Date();
 const YEARS = Array.from({ length: 5 }, (_, i) => now.getFullYear() - 3 + i);
 
 export default function Payroll() {
+    const { can } = useAuth();
     const [runs, setRuns] = useState([]);
     const [loading, setLoading] = useState(true);
     const [alert, setAlert] = useState({ type: '', message: '' });
+    const [warnings, setWarnings] = useState([]);
 
     const [month, setMonth] = useState(now.getMonth() + 1);
     const [year, setYear] = useState(now.getFullYear());
@@ -75,6 +78,7 @@ export default function Payroll() {
 
     const generate = async () => {
         setGenerating(true);
+        setWarnings([]);
         setAlert({ type: '', message: '' });
         try {
             const { data } = await api.post('/payroll/runs', { month, year });
@@ -83,6 +87,7 @@ export default function Payroll() {
                 msg += ` Skipped (no salary structure): ${data.skipped.join(', ')}.`;
             }
             setAlert({ type: 'success', message: msg });
+            setWarnings(data.warnings || []);
             await loadRuns();
             setOpenRun(data.run.id);
         } catch (err) {
@@ -148,6 +153,13 @@ export default function Payroll() {
                 </Alert>
             )}
 
+            {warnings.length > 0 && (
+                <Alert variant="warning" dismissible onClose={() => setWarnings([])}>
+                    <div className="fw-semibold">Check before locking</div>
+                    <ul className="mb-0">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+                </Alert>
+            )}
+
             <Card className="border-0 shadow-sm mb-3">
                 <Card.Body className="d-flex flex-wrap align-items-end gap-3">
                     <div>
@@ -162,7 +174,7 @@ export default function Payroll() {
                             {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
                         </Form.Select>
                     </div>
-                    <Button variant="primary" onClick={generate} disabled={generating || monthLocked}>
+                    <Button variant="primary" onClick={generate} disabled={generating || monthLocked || !can('payroll.create')}>
                         {generating ? 'Generating...' : 'Generate Payroll'}
                     </Button>
                     <Button variant="outline-primary" onClick={() => setShowAdjustments((v) => !v)}>
@@ -182,7 +194,7 @@ export default function Payroll() {
                         <AdjustmentsManager
                             month={month}
                             year={year}
-                            locked={monthLocked}
+                            locked={monthLocked || !can('payroll.edit')}
                             onChanged={() => { /* adjustments apply on next generate */ }}
                         />
                     </Card.Body>
@@ -222,19 +234,23 @@ export default function Payroll() {
                                             <Button size="sm" variant="outline-primary" className="me-2" onClick={() => setOpenRun(r.id)}>
                                                 View
                                             </Button>
-                                            {r.status === 'locked' && (
+                                            {r.status === 'locked' && can('payroll.export') && (
                                                 <Button size="sm" variant="outline-dark" className="me-2" onClick={() => downloadBankAdvice(r)}>
                                                     Bank Advice
                                                 </Button>
                                             )}
                                             {r.status === 'draft' && (
                                                 <>
-                                                    <Button size="sm" variant="outline-success" className="me-2" onClick={() => setLockTarget(r)}>
-                                                        Lock
-                                                    </Button>
-                                                    <Button size="sm" variant="outline-danger" onClick={() => setDeleteTarget(r)}>
-                                                        Delete
-                                                    </Button>
+                                                    {can('payroll.lock') && (
+                                                        <Button size="sm" variant="outline-success" className="me-2" onClick={() => setLockTarget(r)}>
+                                                            Lock
+                                                        </Button>
+                                                    )}
+                                                    {can('payroll.delete') && (
+                                                        <Button size="sm" variant="outline-danger" onClick={() => setDeleteTarget(r)}>
+                                                            Delete
+                                                        </Button>
+                                                    )}
                                                 </>
                                             )}
                                         </td>
@@ -278,6 +294,9 @@ export default function Payroll() {
                                             <td className="text-end">{formatINR(p.gross_earnings)}</td>
                                             <td className="text-end text-danger">
                                                 {Number(p.lop_amount) > 0 ? formatINR(p.lop_amount) : '—'}
+                                                {Number(p.not_employed_days) > 0 && (
+                                                    <div className="small text-muted">{Number(p.not_employed_days)} d not employed: {formatINR(p.not_employed_amount)}</div>
+                                                )}
                                             </td>
                                             <td className="text-end">{formatINR(p.fixed_deductions)}</td>
                                             <td className="text-end fw-semibold">{formatINR(p.net_pay)}</td>

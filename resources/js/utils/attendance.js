@@ -6,6 +6,7 @@ export const STATUS_META = {
     holiday: { code: 'H', label: 'Holiday', bg: '#dbeafe', color: '#1e40af' },
     weekly_off: { code: 'WO', label: 'Weekly Off', bg: '#f3f4f6', color: '#374151' },
     wfh: { code: 'WFH', label: 'Work From Home', bg: '#ccfbf1', color: '#0f766e' },
+    not_employed: { code: '-', label: 'Not Employed', bg: '#ffffff', color: '#9ca3af' },
     pending: { code: '–', label: 'Pending (today)', bg: '#fef9c3', color: '#854d0e' },
 };
 

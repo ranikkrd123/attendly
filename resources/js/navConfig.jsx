@@ -21,43 +21,45 @@ import {
     JournalBookmarkFill,
     PersonFill,
     KeyFill,
+    ClipboardCheckFill,
 } from 'react-bootstrap-icons';
 
-export const adminNav = [
+const adminNav = [
     {
         section: 'Main',
         items: [
             { to: '/dashboard', label: 'Dashboard', icon: <Grid1x2Fill /> },
-            { to: '/employees', label: 'Employees', icon: <PeopleFill /> },
-            { to: '/attendance', label: 'Attendance', icon: <ClockHistory /> },
-            { to: '/leave', label: 'Leave Management', icon: <CalendarCheckFill /> },
-            { to: '/payroll', label: 'Payroll', icon: <CashStack /> },
-            { to: '/salary-structures', label: 'Salary Structures', icon: <Wallet2 /> },
+            { to: '/employees', permission: 'employees.view', label: 'Employees', icon: <PeopleFill /> },
+            { to: '/attendance', permission: 'attendance.view', label: 'Attendance', icon: <ClockHistory /> },
+            { to: '/leave', permission: 'leave.view', label: 'Leave Management', icon: <CalendarCheckFill /> },
+            { to: '/payroll', permission: 'payroll.view', label: 'Payroll', icon: <CashStack /> },
+            { to: '/salary-structures', permission: 'salary_structures.view', label: 'Salary Structures', icon: <Wallet2 /> },
             { to: '/projects', label: 'Projects', icon: <KanbanFill />, soon: true },
             { to: '/performance', label: 'Performance', icon: <GraphUpArrow />, soon: true },
             { to: '/reimbursement', label: 'Reimbursement', icon: <ReceiptCutoff />, soon: true },
-            { to: '/assets', label: 'Assets', icon: <LaptopFill /> },
-            { to: '/documents', label: 'Documents', icon: <FileEarmarkTextFill /> },
-            { to: '/announcements', label: 'Announcements', icon: <MegaphoneFill /> },
-            { to: '/notice-board', label: 'Notice Board', icon: <JournalBookmarkFill /> },
-            { to: '/directory', label: 'Directory', icon: <Diagram3Fill /> },
-            { to: '/reports', label: 'Reports', icon: <BarChartFill /> },
+            { to: '/assets', permission: 'assets.view', label: 'Assets', icon: <LaptopFill /> },
+            { to: '/documents', permission: 'documents.view', label: 'Documents', icon: <FileEarmarkTextFill /> },
+            { to: '/announcements', permission: 'announcements.view', label: 'Announcements', icon: <MegaphoneFill /> },
+            { to: '/notice-board', permission: 'notice_board.view', label: 'Notice Board', icon: <JournalBookmarkFill /> },
+            { to: '/directory', permission: 'directory.view', label: 'Directory', icon: <Diagram3Fill /> },
+            { to: '/reports', permission: 'reports.view', label: 'Reports', icon: <BarChartFill /> },
         ],
     },
     {
         section: 'Settings',
         items: [
-            { to: '/departments', label: 'Department', icon: <Diagram3Fill /> },
-            { to: '/designations', label: 'Designation', icon: <AwardFill /> },
-            { to: '/holidays', label: 'Holiday Calendar', icon: <CalendarEventFill /> },
-            { to: '/roles', label: 'Roles & Permissions', icon: <ShieldLockFill /> },
-            { to: '/settings', label: 'System Settings', icon: <GearFill /> },
+            { to: '/departments', permission: 'departments.view', label: 'Department', icon: <Diagram3Fill /> },
+            { to: '/designations', permission: 'designations.view', label: 'Designation', icon: <AwardFill /> },
+            { to: '/holidays', permission: 'holidays.view', label: 'Holiday Calendar', icon: <CalendarEventFill /> },
+            { to: '/roles', permission: 'roles.view', label: 'Roles & Permissions', icon: <ShieldLockFill /> },
+            { to: '/audit-logs', permission: 'audit_logs.view', label: 'Audit Log', icon: <ClipboardCheckFill /> },
+            { to: '/settings', permission: 'settings.view', label: 'System Settings', icon: <GearFill /> },
             { to: '/account', label: 'Account Settings', icon: <KeyFill /> },
         ],
     },
 ];
 
-export const employeeNav = [
+const employeeNav = [
     {
         section: 'Main',
         items: [
@@ -66,11 +68,19 @@ export const employeeNav = [
             { to: '/my-leave', label: 'My Leave', icon: <CalendarCheckFill /> },
             { to: '/my-payslips', label: 'My Payslips', icon: <PersonBadgeFill /> },
             { to: '/my-profile', label: 'My Profile', icon: <PersonFill /> },
-            { to: '/announcements', label: 'Announcements', icon: <MegaphoneFill /> },
-            { to: '/notice-board', label: 'Notice Board', icon: <JournalBookmarkFill /> },
-            { to: '/directory', label: 'Directory', icon: <Diagram3Fill /> },
+            { to: '/announcements', permission: 'announcements.view', label: 'Announcements', icon: <MegaphoneFill /> },
+            { to: '/notice-board', permission: 'notice_board.view', label: 'Notice Board', icon: <JournalBookmarkFill /> },
+            { to: '/directory', permission: 'directory.view', label: 'Directory', icon: <Diagram3Fill /> },
             { to: '/my-assets', label: 'My Assets', icon: <LaptopFill /> },
             { to: '/my-documents', label: 'My Documents', icon: <FileEarmarkTextFill /> },
+        ],
+    },
+    {
+        section: 'My Team',
+        items: [
+            { to: '/attendance', permission: 'attendance.view', label: 'Team Attendance', icon: <ClockHistory /> },
+            { to: '/leave', permission: 'leave.view', label: 'Team Leave', icon: <CalendarCheckFill /> },
+            { to: '/reports', permission: 'reports.view', label: 'Team Reports', icon: <BarChartFill /> },
         ],
     },
     {
@@ -80,3 +90,10 @@ export const employeeNav = [
         ],
     },
 ];
+
+/** The groups and items this user may open. */
+export function navFor(isAdmin, can) {
+    return (isAdmin ? adminNav : employeeNav)
+        .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || can(item.permission)) }))
+        .filter((group) => group.items.length > 0);
+}

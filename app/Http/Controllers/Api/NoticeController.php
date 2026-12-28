@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
 use App\Models\Notice;
 use App\Models\NoticeAttachment;
@@ -33,7 +34,7 @@ class NoticeController extends Controller
 
     public function stats(): JsonResponse
     {
-        $today = now()->toDateString();
+        $today = BusinessTime::todayString();
 
         return response()->json([
             'policies' => [
@@ -53,7 +54,7 @@ class NoticeController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $isAdmin = $request->user()->isAdmin();
+        $isAdmin = $this->canManage($request);
 
         $query = Notice::query()
             ->with('author:id,name')
@@ -72,7 +73,7 @@ class NoticeController extends Controller
         $query->when($request->filled('category'), fn ($q) => $q->where('category', $request->category));
 
         if ($request->boolean('upcoming_events')) {
-            $query->ofType('event')->whereDate('event_date', '>=', now()->toDateString());
+            $query->ofType('event')->whereDate('event_date', '>=', BusinessTime::todayString());
         }
 
         if ($request->filled('search')) {
@@ -104,7 +105,7 @@ class NoticeController extends Controller
 
     public function show(Request $request, Notice $notice): JsonResponse
     {
-        if (! $request->user()->isAdmin() && ! $this->isVisibleToEmployee($notice)) {
+        if (! $this->canManage($request) && ! $this->isVisibleToEmployee($notice)) {
             return response()->json(['message' => 'Notice not found.'], 404);
         }
 
@@ -187,7 +188,7 @@ class NoticeController extends Controller
     {
         $notice = $attachment->notice;
 
-        if (! $request->user()->isAdmin() && ! $this->isVisibleToEmployee($notice)) {
+        if (! $this->canManage($request) && ! $this->isVisibleToEmployee($notice)) {
             return response()->json(['message' => 'File not found.'], 404);
         }
 
@@ -272,7 +273,7 @@ class NoticeController extends Controller
             return false;
         }
 
-        if ($notice->expires_at && $notice->expires_at->lt(now()->startOfDay())) {
+        if ($notice->expires_at && $notice->expires_at->lt(BusinessTime::today())) {
             return false;
         }
 
@@ -310,5 +311,13 @@ class NoticeController extends Controller
             'notice',
             $actorId,
         );
+    }
+
+    /** Drafts, expired items and view counts are only for people who manage them. */
+    private function canManage(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user->hasPermission('notice_board.create') || $user->hasPermission('notice_board.edit');
     }
 }

@@ -55,7 +55,8 @@ function fmtDateTime(d) {
 }
 
 export default function Announcements() {
-    const { isAdmin } = useAuth();
+    const { can } = useAuth();
+    const canManage = can('announcements.create', 'announcements.edit');
     const { pollNow } = useNotifications();
     const [items, setItems] = useState([]);
     const [meta, setMeta] = useState(null);
@@ -82,12 +83,12 @@ export default function Announcements() {
     const [deleting, setDeleting] = useState(false);
 
     const loadStats = useCallback(async () => {
-        if (!isAdmin) return;
+        if (!canManage) return;
         try {
             const { data } = await api.get('/announcements/stats');
             setStats(data);
         } catch { /* ignore */ }
-    }, [isAdmin]);
+    }, [canManage]);
 
     const loadItems = useCallback(async () => {
         setLoading(true);
@@ -264,7 +265,7 @@ export default function Announcements() {
             <PageHeader
                 title="Announcements"
                 crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Announcements' }]}
-                actions={isAdmin && (
+                actions={canManage && (
                     <Button variant="primary" onClick={openCreate}>
                         <PlusLg className="me-2" size={15} /> New Announcement
                     </Button>
@@ -277,7 +278,7 @@ export default function Announcements() {
                 </Alert>
             )}
 
-            {isAdmin && stats && (
+            {canManage && stats && (
                 <Row className="g-3 mb-4">
                     <Col xl={3} md={6}>
                         <StatCard icon={<MegaphoneFill />} colorClass="soft-blue" label="Total Posts" value={stats.total} />
@@ -296,7 +297,7 @@ export default function Announcements() {
 
             <Card className="data-card mb-3">
                 <div className="data-toolbar">
-                    <h6 className="hrms-card-title mb-0">{isAdmin ? 'All Announcements' : 'Company Updates'}</h6>
+                    <h6 className="hrms-card-title mb-0">{canManage ? 'All Announcements' : 'Company Updates'}</h6>
                     <div className="d-flex flex-wrap align-items-center gap-2">
                         <div className="input-group input-group-sm" style={{ width: 220 }}>
                             <span className="input-group-text bg-white"><Search size={14} /></span>
@@ -307,7 +308,7 @@ export default function Announcements() {
                                 onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
                             />
                         </div>
-                        {isAdmin && (
+                        {canManage && (
                             <Form.Select
                                 size="sm"
                                 value={filters.status}
@@ -347,7 +348,7 @@ export default function Announcements() {
                 <Card className="data-card">
                     <p className="text-muted text-center py-5 mb-0">No announcements found.</p>
                 </Card>
-            ) : isAdmin ? (
+            ) : canManage ? (
                 <Card className="data-card">
                     <div className="table-responsive">
                         <table className="data-table">
@@ -446,7 +447,7 @@ export default function Announcements() {
                         <>
                             <div className="d-flex flex-wrap gap-2 mb-3">
                                 <StatusPill variant={PRIORITY_VARIANT[viewing.priority]} label={viewing.priority} />
-                                {isAdmin && (
+                                {canManage && (
                                     <StatusPill variant={STATUS_VARIANT[viewing.status]} label={viewing.status} />
                                 )}
                                 <span className="small text-muted ms-auto">
@@ -481,7 +482,7 @@ export default function Announcements() {
                     )}
                 </Modal.Body>
                 <Modal.Footer>
-                    {isAdmin && viewing?.id && (
+                    {canManage && viewing?.id && (
                         <Button variant="outline-primary" onClick={() => { setViewing(null); openEdit(viewing); }}>
                             Edit
                         </Button>
@@ -491,7 +492,7 @@ export default function Announcements() {
             </Modal>
 
             {/* Create / Edit modal (admin) */}
-            {isAdmin && (
+            {canManage && (
                 <Modal show={showForm} onHide={() => setShowForm(false)} size="lg" centered>
                     <Form onSubmit={handleSave}>
                         <Modal.Header closeButton>

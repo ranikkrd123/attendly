@@ -35,6 +35,15 @@ class DemoAttendanceSeeder extends Seeder
         $employees = Employee::with('shift')->where('status', 'active')->get();
         $employeeIds = $employees->pluck('id');
 
+        // This seeder deletes attendance in its window, so it must never run over real data.
+        $hasRealPunches = AttendancePunch::where('source', '!=', 'seed')
+            ->where('punch_datetime', '>=', $start->format('Y-m-d 00:00:00'))->exists();
+        $hasLockedPayroll = \App\Models\PayrollRun::where('status', 'locked')->exists();
+
+        if (app()->isProduction() || $hasRealPunches || $hasLockedPayroll) {
+            throw new \RuntimeException('Refusing to seed demo attendance: this database holds real attendance or locked payroll.');
+        }
+
         // Clean the demo window so re-runs stay idempotent.
         AttendancePunch::whereIn('employee_id', $employeeIds)
             ->whereBetween('punch_datetime', [$start->format('Y-m-d 00:00:00'), $end->format('Y-m-d 23:59:59')])

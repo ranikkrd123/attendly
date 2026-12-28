@@ -1,60 +1,36 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import api from '../api/client';
+import api, { refreshCsrf } from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(() => {
-        const stored = localStorage.getItem('auth_user');
-        return stored ? JSON.parse(stored) : null;
-    });
+    const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const token = localStorage.getItem('auth_token');
-
-        if (!token) {
-            setLoading(false);
-            return;
-        }
-
         api.get('/auth/user')
-            .then(({ data }) => {
-                setUser(data.user);
-                localStorage.setItem('auth_user', JSON.stringify(data.user));
-            })
-            .catch(() => {
-                localStorage.removeItem('auth_token');
-                localStorage.removeItem('auth_user');
-                setUser(null);
-            })
+            .then(({ data }) => setUser(data.user))
+            .catch(() => setUser(null))
             .finally(() => setLoading(false));
     }, []);
 
     const login = async (email, password) => {
+        await refreshCsrf();
         const { data } = await api.post('/auth/login', { email, password });
-
-        localStorage.setItem('auth_token', data.token);
-        localStorage.setItem('auth_user', JSON.stringify(data.user));
         setUser(data.user);
 
         return data.user;
     };
 
     const logout = async () => {
-        try {
-            await api.post('/auth/logout');
-        } finally {
-            localStorage.removeItem('auth_token');
-            localStorage.removeItem('auth_user');
-            setUser(null);
-        }
+        // Only show the login page once the server has really ended the session.
+        await api.post('/auth/logout');
+        window.location.href = '/login';
     };
 
     const refreshUser = async () => {
         const { data } = await api.get('/auth/user');
         setUser(data.user);
-        localStorage.setItem('auth_user', JSON.stringify(data.user));
         return data.user;
     };
 
@@ -64,6 +40,8 @@ export function AuthProvider({ children }) {
             loading,
             isAuthenticated: !!user,
             isAdmin: user?.role === 'admin',
+            // Hides what the user cannot use. The server checks every request itself.
+            can: (...keys) => keys.some((key) => user?.permissions?.includes(key)),
             login,
             logout,
             refreshUser,

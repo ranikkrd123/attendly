@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Dropdown, Form, Modal } from 'react-bootstrap';
 import { BookmarkFill, FileEarmarkExcel, FileEarmarkPdf, Trash } from 'react-bootstrap-icons';
 import api from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 
 export default function ReportToolbar({
     reportType,
@@ -14,6 +15,7 @@ export default function ReportToolbar({
     exportingPdf = false,
     children,
 }) {
+    const { can } = useAuth();
     const [saved, setSaved] = useState([]);
     const [showSave, setShowSave] = useState(false);
     const [saveName, setSaveName] = useState('');
@@ -110,24 +112,28 @@ export default function ReportToolbar({
                             </Dropdown.Menu>
                         </Dropdown>
 
-                        <Button
-                            variant="light"
-                            className="border btn-sm"
-                            onClick={onExportExcel}
-                            disabled={!canExport || exportingExcel}
-                        >
-                            <FileEarmarkExcel className="me-1" size={14} />
-                            {exportingExcel ? 'Exporting…' : 'Excel'}
-                        </Button>
-                        <Button
-                            variant="primary"
-                            className="btn-sm"
-                            onClick={onExportPdf}
-                            disabled={!canExport || exportingPdf}
-                        >
-                            <FileEarmarkPdf className="me-1" size={14} />
-                            {exportingPdf ? 'Exporting…' : 'PDF'}
-                        </Button>
+                        {can('reports.export') && (
+                            <>
+                                <Button
+                                    variant="light"
+                                    className="border btn-sm"
+                                    onClick={onExportExcel}
+                                    disabled={!canExport || exportingExcel}
+                                >
+                                    <FileEarmarkExcel className="me-1" size={14} />
+                                    {exportingExcel ? 'Exporting…' : 'Excel'}
+                                </Button>
+                                <Button
+                                    variant="primary"
+                                    className="btn-sm"
+                                    onClick={onExportPdf}
+                                    disabled={!canExport || exportingPdf}
+                                >
+                                    <FileEarmarkPdf className="me-1" size={14} />
+                                    {exportingPdf ? 'Exporting…' : 'PDF'}
+                                </Button>
+                            </>
+                        )}
                     </div>
                 </Card.Body>
             </Card>

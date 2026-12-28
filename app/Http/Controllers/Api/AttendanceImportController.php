@@ -7,7 +7,9 @@ use App\Models\AttendanceImport;
 use App\Models\AttendancePunch;
 use App\Models\Employee;
 use App\Services\AttendanceService;
+use App\Services\AuditService;
 use App\Services\DatParserService;
+use App\Services\PeriodLockService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +21,8 @@ class AttendanceImportController extends Controller
     public function __construct(
         private readonly DatParserService $parser,
         private readonly AttendanceService $attendance,
+        private readonly PeriodLockService $periods,
+        private readonly AuditService $audit,
     ) {}
 
     public function index(): JsonResponse
@@ -135,9 +139,19 @@ class AttendanceImportController extends Controller
         $imported = 0;
         $skipped = 0;
         $duplicates = 0;
+        $lockedPeriod = 0;
         $affected = [];
 
-        DB::transaction(function () use ($rows, $employees, $import, &$imported, &$skipped, &$duplicates, &$affected) {
+        DB::transaction(function () use ($rows, $employees, $import, &$imported, &$skipped, &$duplicates, &$lockedPeriod, &$affected) {
+            // Take the row again under a lock, so a double click cannot import twice.
+            $import = AttendanceImport::lockForUpdate()->findOrFail($import->id);
+            abort_if($import->status !== 'preview', 422, 'This import has already been processed.');
+
+            // Machine files usually hold the full history. Rows in months with locked
+            // payroll are skipped and counted, not refused, so the rest still imports.
+            $locked = $this->periods->lockedMonths();
+            $open = [];
+
             foreach ($rows->groupBy('machine_user_id') as $code => $group) {
                 $employee = $employees->get($code);
 
@@ -159,6 +173,19 @@ class AttendanceImportController extends Controller
                         $duplicates++;
 
                         continue;
+                    }
+
+                    $month = substr($row['date'], 0, 7);
+
+                    if (isset($locked[$month])) {
+                        $lockedPeriod++;
+
+                        continue;
+                    }
+
+                    if (! isset($open[$month])) {
+                        $this->periods->assertOpen([$row['date']]);
+                        $open[$month] = true;
                     }
 
                     AttendancePunch::create([
@@ -186,18 +213,26 @@ class AttendanceImportController extends Controller
 
             $import->update([
                 'imported_records' => $imported,
-                'skipped_records' => $skipped,
+                'skipped_records' => $skipped + $lockedPeriod,
                 'duplicate_records' => $duplicates,
                 'status' => 'completed',
+            ]);
+
+            $this->audit->log('attendance.imported', $import, null, [
+                'filename' => $import->filename, 'imported' => $imported, 'skipped' => $skipped,
+                'duplicates' => $duplicates, 'locked_period' => $lockedPeriod,
             ]);
         });
 
         return response()->json([
-            'message' => 'Attendance imported successfully.',
+            'message' => $lockedPeriod > 0
+                ? "Attendance imported. {$lockedPeriod} punch(es) in months with locked payroll were skipped."
+                : 'Attendance imported successfully.',
             'summary' => [
                 'imported' => $imported,
                 'skipped_unmatched' => $skipped,
                 'duplicates' => $duplicates,
+                'skipped_locked' => $lockedPeriod,
             ],
         ]);
     }

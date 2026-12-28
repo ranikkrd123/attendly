@@ -8,6 +8,7 @@ import Account from './pages/Account';
 import Announcements from './pages/Announcements';
 import Assets from './pages/Assets';
 import Attendance from './pages/Attendance';
+import AuditLogs from './pages/AuditLogs';
 import ComingSoon from './pages/ComingSoon';
 import Dashboard from './pages/Dashboard';
 import Departments from './pages/Departments';
@@ -57,15 +58,48 @@ export default function AppRoutes() {
                             <Route path="/my-profile" element={<MyProfile />} />
                             <Route path="/account" element={<Account />} />
 
-                            <Route element={<ProtectedRoute adminOnly />}>
+                            <Route element={<ProtectedRoute adminOnly permission="employees.view" />}>
                                 <Route path="/employees" element={<Employees />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="departments.view" />}>
                                 <Route path="/departments" element={<Departments />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="designations.view" />}>
                                 <Route path="/designations" element={<Designations />} />
-                                <Route path="/attendance" element={<Attendance />} />
-                                <Route path="/leave" element={<LeaveManagement />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="holidays.view" />}>
                                 <Route path="/holidays" element={<Holidays />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="salary_structures.view" />}>
                                 <Route path="/salary-structures" element={<SalaryStructures />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="payroll.view" />}>
                                 <Route path="/payroll" element={<Payroll />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="settings.view" />}>
+                                <Route path="/settings" element={<Settings />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="assets.view" />}>
+                                <Route path="/assets" element={<Assets />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="documents.view" />}>
+                                <Route path="/documents" element={<Documents />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="roles.view" />}>
+                                <Route path="/roles" element={<Roles />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="audit_logs.view" />}>
+                                <Route path="/audit-logs" element={<AuditLogs />} />
+                            </Route>
+
+                            {/* Managers use these too. The server limits them to their own team. */}
+                            <Route element={<ProtectedRoute permission="attendance.view" />}>
+                                <Route path="/attendance" element={<Attendance />} />
+                            </Route>
+                            <Route element={<ProtectedRoute permission="leave.view" />}>
+                                <Route path="/leave" element={<LeaveManagement />} />
+                            </Route>
+                            <Route element={<ProtectedRoute permission="reports.view" />}>
                                 <Route
                                     path="/reports"
                                     element={
@@ -74,10 +108,9 @@ export default function AppRoutes() {
                                         </Suspense>
                                     }
                                 />
-                                <Route path="/settings" element={<Settings />} />
-                                <Route path="/assets" element={<Assets />} />
-                                <Route path="/documents" element={<Documents />} />
-                                <Route path="/roles" element={<Roles />} />
+                            </Route>
+
+                            <Route element={<ProtectedRoute adminOnly />}>
                                 {['/projects', '/performance', '/reimbursement'].map((path) => (
                                     <Route key={path} path={path} element={<ComingSoon />} />
                                 ))}

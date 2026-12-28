@@ -4,17 +4,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PayrollRun;
+use App\Services\AuditService;
 use App\Services\NotificationService;
 use App\Services\PayrollService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PayrollController extends Controller
 {
     public function __construct(
         private readonly PayrollService $payroll,
         private readonly NotificationService $notifications,
+        private readonly AuditService $audit,
     ) {}
 
     public function index(): JsonResponse
@@ -46,10 +49,15 @@ class PayrollController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        $this->audit->log('payroll.generated', $result['run'], null, [
+            'month' => $result['run']->month, 'year' => $result['run']->year, 'payslips' => $result['generated'],
+        ]);
+
         return response()->json([
             'message' => "Payroll generated for {$result['generated']} employee(s).",
             'generated' => $result['generated'],
             'skipped' => $result['skipped'],
+            'warnings' => $result['warnings'],
             'run' => $result['run'],
         ], 201);
     }
@@ -68,15 +76,16 @@ class PayrollController extends Controller
 
     public function lock(Request $request, PayrollRun $payrollRun): JsonResponse
     {
-        if ($payrollRun->isLocked()) {
-            return response()->json(['message' => 'Payroll is already locked.'], 422);
+        try {
+            $run = $this->payroll->lockRun($payrollRun, $request->user()->id);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        if ($payrollRun->payslips()->count() === 0) {
-            return response()->json(['message' => 'Cannot lock an empty payroll run.'], 422);
-        }
-
-        $run = $this->payroll->lockRun($payrollRun, $request->user()->id);
+        $this->audit->log('payroll.locked', $run, ['status' => 'draft'], [
+            'status' => 'locked', 'month' => $run->month, 'year' => $run->year,
+            'payslips' => $run->payslips()->count(), 'total_net' => (float) $run->payslips()->sum('net_pay'),
+        ]);
 
         $period = Carbon::create($run->year, $run->month, 1)->format('F Y');
         $run->load('payslips.employee.user:id');
@@ -98,17 +107,24 @@ class PayrollController extends Controller
 
     public function destroy(PayrollRun $payrollRun): JsonResponse
     {
-        if ($payrollRun->isLocked()) {
-            return response()->json(['message' => 'Locked payroll cannot be deleted.'], 422);
-        }
+        DB::transaction(function () use ($payrollRun) {
+            $run = PayrollRun::lockForUpdate()->findOrFail($payrollRun->id);
+            abort_if($run->isLocked(), 422, 'Locked payroll cannot be deleted.');
 
-        $payrollRun->delete();
+            $this->audit->log('payroll.draft_deleted', $run, [
+                'month' => $run->month, 'year' => $run->year, 'payslips' => $run->payslips()->count(),
+            ]);
+            $run->delete();
+        });
 
         return response()->json(['message' => 'Draft payroll deleted.']);
     }
 
     public function bankAdvice(PayrollRun $payrollRun)
     {
+        abort_unless($payrollRun->isLocked(), 422, 'Bank advice is only available for locked payroll.');
+        $this->audit->log('payroll.bank_advice_downloaded', $payrollRun);
+
         $payrollRun->load([
             'payslips.employee:id,employee_code,first_name,last_name,bank_name,bank_account_no,bank_ifsc',
         ]);

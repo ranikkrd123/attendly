@@ -73,7 +73,7 @@ class PayslipController extends Controller
     {
         $user = $request->user();
 
-        if ($user->isAdmin()) {
+        if ($user->isAdmin() && $user->hasPermission('payroll.view')) {
             return;
         }
 

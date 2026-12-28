@@ -11,20 +11,23 @@ use Carbon\Carbon;
 
 class ReportService
 {
+    public function __construct(private readonly DayStatusService $dayStatus) {}
+
     /**
      * Per-employee monthly attendance summary + daily trend + status distribution.
      *
+     * @param  list<int>|null  $employeeIds  Limit to these employees; null means everyone
      * @return array<string, mixed>
      */
-    public function attendanceReport(int $month, int $year, ?int $departmentId = null): array
+    public function attendanceReport(int $month, int $year, ?int $departmentId = null, ?array $employeeIds = null): array
     {
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth();
         $daysInMonth = $start->daysInMonth;
-        $today = Carbon::today();
 
         $employees = Employee::with(['department:id,name', 'shift'])
-            ->where('status', 'active')
+            ->employedDuring($start, $end)
+            ->when($employeeIds !== null, fn ($q) => $q->whereIn('id', $employeeIds))
             ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
             ->orderBy('employee_code')
             ->get();
@@ -65,7 +68,7 @@ class ReportService
                 $key = $employee->id.'_'.$date->format('Y-m-d');
                 $daily = $records->get($key)?->first();
 
-                $status = $this->effectiveStatus($daily?->status, $date, $employee, $holidays->has($date->format('Y-m-d')), $today);
+                $status = $this->dayStatus->resolve($daily?->status, $date, $employee, $holidays->has($date->format('Y-m-d')));
 
                 if ($daily && $daily->late_minutes > 0) {
                     $row['late']++;
@@ -172,15 +175,17 @@ class ReportService
     /**
      * Leave aggregates for a year: by type, by status, by employee, monthly trend.
      *
+     * @param  list<int>|null  $employeeIds  Limit to these employees; null means everyone
      * @return array<string, mixed>
      */
-    public function leaveReport(int $year, ?int $departmentId = null): array
+    public function leaveReport(int $year, ?int $departmentId = null, ?array $employeeIds = null): array
     {
         $start = Carbon::create($year, 1, 1)->startOfDay();
         $end = $start->copy()->endOfYear();
 
         $requests = LeaveRequest::with(['leaveType:id,name,code', 'employee:id,employee_code,first_name,last_name,department_id'])
             ->whereBetween('from_date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
             ->when($departmentId, fn ($q) => $q->whereHas('employee', fn ($w) => $w->where('department_id', $departmentId)))
             ->get();
 
@@ -336,26 +341,5 @@ class ReportService
         $base = $present + $absent + $leave;
 
         return $base > 0 ? round(($present / $base) * 100, 1) : 0.0;
-    }
-
-    private function effectiveStatus(?string $recordStatus, Carbon $date, Employee $employee, bool $isHoliday, Carbon $today): ?string
-    {
-        if ($recordStatus) {
-            return $recordStatus;
-        }
-
-        if ($isHoliday) {
-            return 'holiday';
-        }
-
-        if ($date->isWeekend() && $employee->shift?->weekend_off) {
-            return 'weekly_off';
-        }
-
-        if ($date->lt($today)) {
-            return 'absent';
-        }
-
-        return null;
     }
 }

@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Tab, Tabs } from 'react-bootstrap';
 import AttendanceSheet from '../components/attendance/AttendanceSheet';
 import AttendanceImport from '../components/attendance/AttendanceImport';
+import { useAuth } from '../context/AuthContext';
 import PageHeader from '../components/ui/PageHeader';
 
 export default function Attendance() {
+    const { can, isAdmin } = useAuth();
     const [tab, setTab] = useState('sheet');
 
     return (
@@ -18,9 +20,11 @@ export default function Attendance() {
                 <Tab eventKey="sheet" title="Monthly Sheet">
                     <AttendanceSheet />
                 </Tab>
-                <Tab eventKey="import" title="Import .dat">
-                    <AttendanceImport />
-                </Tab>
+                {isAdmin && can('attendance.import') && (
+                    <Tab eventKey="import" title="Import .dat">
+                        <AttendanceImport />
+                    </Tab>
+                )}
             </Tabs>
         </div>
     );

@@ -37,7 +37,7 @@
         </tr>
         <tr>
             <td style="color: #666;">Completed at</td>
-            <td>{{ $profile['profile_completed_at'] ? \Carbon\Carbon::parse($profile['profile_completed_at'])->format('d M Y, h:i A') : now()->format('d M Y, h:i A') }}</td>
+            <td>{{ $profile['profile_completed_at'] ? \App\Support\BusinessTime::local(\Carbon\Carbon::parse($profile['profile_completed_at']))->format('d M Y, h:i A') : \App\Support\BusinessTime::now()->format('d M Y, h:i A') }}</td>
         </tr>
     </table>
 

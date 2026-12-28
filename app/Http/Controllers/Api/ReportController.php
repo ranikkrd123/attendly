@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Exports\GenericReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\CompanySetting;
 use App\Models\Department;
 use App\Models\SavedReport;
 use App\Services\ReportService;
+use App\Services\TeamScopeService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -19,14 +21,17 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly ReportService $reports) {}
+    public function __construct(
+        private readonly ReportService $reports,
+        private readonly TeamScopeService $team,
+    ) {}
 
     public function attendance(Request $request): JsonResponse
     {
         $v = $this->validateMonth($request);
 
         return response()->json(
-            $this->reports->attendanceReport($v['month'], $v['year'], $request->integer('department_id') ?: null)
+            $this->reports->attendanceReport($v['month'], $v['year'], $request->integer('department_id') ?: null, $this->team->employeeIds($request->user()))
         );
     }
 
@@ -38,7 +43,7 @@ class ReportController extends Controller
         ]);
 
         return response()->json(
-            $this->reports->leaveReport((int) $v['year'], $request->integer('department_id') ?: null)
+            $this->reports->leaveReport((int) $v['year'], $request->integer('department_id') ?: null, $this->team->employeeIds($request->user()))
         );
     }
 
@@ -52,7 +57,7 @@ class ReportController extends Controller
     public function exportAttendance(Request $request): BinaryFileResponse
     {
         $v = $this->validateMonth($request);
-        $report = $this->reports->attendanceReport($v['month'], $v['year'], $request->integer('department_id') ?: null);
+        $report = $this->reports->attendanceReport($v['month'], $v['year'], $request->integer('department_id') ?: null, $this->team->employeeIds($request->user()));
 
         $headings = ['Code', 'Name', 'Department', 'Present', 'Absent', 'Leave', 'Half Day', 'Weekly Off', 'Holiday', 'Late Days'];
         $rows = array_map(fn ($r) => [
@@ -69,7 +74,7 @@ class ReportController extends Controller
             'year' => ['required', 'integer', 'min:2000', 'max:2100'],
             'department_id' => ['nullable', 'exists:departments,id'],
         ]);
-        $report = $this->reports->leaveReport((int) $v['year'], $request->integer('department_id') ?: null);
+        $report = $this->reports->leaveReport((int) $v['year'], $request->integer('department_id') ?: null, $this->team->employeeIds($request->user()));
 
         $headings = ['Code', 'Employee', 'Approved Days', 'Requests'];
         $rows = array_map(fn ($r) => [$r['employee_code'], $r['name'], $r['days'], $r['requests']], $report['by_employee']);
@@ -95,12 +100,12 @@ class ReportController extends Controller
     {
         $v = $this->validateMonth($request);
         $deptId = $request->integer('department_id') ?: null;
-        $report = $this->reports->attendanceReport($v['month'], $v['year'], $deptId);
+        $report = $this->reports->attendanceReport($v['month'], $v['year'], $deptId, $this->team->employeeIds($request->user()));
 
         $pdf = Pdf::loadView('reports.attendance', [
             'company' => CompanySetting::current()->displayName(),
             'periodLabel' => Carbon::create($v['year'], $v['month'], 1)->format('F Y'),
-            'generatedAt' => now()->format('d M Y, h:i A'),
+            'generatedAt' => BusinessTime::now()->format('d M Y, h:i A'),
             'departmentLabel' => $this->departmentLabel($deptId),
             'summary' => $report['summary'],
             'rows' => $report['per_employee'],
@@ -116,12 +121,12 @@ class ReportController extends Controller
             'department_id' => ['nullable', 'exists:departments,id'],
         ]);
         $deptId = $request->integer('department_id') ?: null;
-        $report = $this->reports->leaveReport((int) $v['year'], $deptId);
+        $report = $this->reports->leaveReport((int) $v['year'], $deptId, $this->team->employeeIds($request->user()));
 
         $pdf = Pdf::loadView('reports.leave', [
             'company' => CompanySetting::current()->displayName(),
             'year' => $v['year'],
-            'generatedAt' => now()->format('d M Y, h:i A'),
+            'generatedAt' => BusinessTime::now()->format('d M Y, h:i A'),
             'departmentLabel' => $this->departmentLabel($deptId),
             'summary' => $report['summary'],
             'byType' => $report['by_type'],
@@ -145,7 +150,7 @@ class ReportController extends Controller
         $pdf = Pdf::loadView('reports.payroll', [
             'company' => CompanySetting::current()->displayName(),
             'periodLabel' => Carbon::create($v['year'], $v['month'], 1)->format('F Y'),
-            'generatedAt' => now()->format('d M Y, h:i A'),
+            'generatedAt' => BusinessTime::now()->format('d M Y, h:i A'),
             'status' => $report['status'],
             'summary' => $report['summary'],
             'byDepartment' => $report['by_department'],

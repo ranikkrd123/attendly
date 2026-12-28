@@ -17,11 +17,11 @@ import { useAuth } from '../context/AuthContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import NotificationBell from './NotificationBell';
 import EmployeeAvatar from './EmployeeAvatar';
-import { adminNav, employeeNav } from '../navConfig';
+import { navFor } from '../navConfig';
 import api from '../api/client';
 
 export default function Layout() {
-    const { user, logout, isAdmin } = useAuth();
+    const { user, logout, isAdmin, can } = useAuth();
     const [collapsed, setCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [brandName, setBrandName] = useState('HRMS');
@@ -32,7 +32,7 @@ export default function Layout() {
             .catch(() => {});
     }, []);
 
-    const nav = isAdmin ? adminNav : employeeNav;
+    const nav = navFor(isAdmin, can);
     const roleLabel = user?.assigned_role?.name || (isAdmin ? 'Admin' : 'Employee');
 
     const toggleSidebar = () => {

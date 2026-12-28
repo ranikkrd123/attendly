@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\BusinessTime;
 use App\Models\AttendanceDaily;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -13,10 +14,16 @@ use Illuminate\Support\Facades\DB;
 
 class PayrollService
 {
+    public function __construct(
+        private readonly DayStatusService $dayStatus,
+        private readonly SalaryStructureService $structures,
+    ) {}
+
     /**
      * Build the attendance breakdown for an employee for a given month.
      * Loss-of-pay days = Absent + Unpaid leave. Paid leave, holidays and
-     * weekly-offs are payable and never reduce salary.
+     * weekly-offs are payable and never reduce salary. Days before joining or
+     * after exit are not payable at all, whatever kind of day they are.
      *
      * @return array<string, mixed>
      */
@@ -27,14 +34,15 @@ class PayrollService
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth();
         $daysInMonth = $start->daysInMonth;
-        $today = Carbon::today();
 
         $records = AttendanceDaily::where('employee_id', $employee->id)
-            ->whereBetween('attendance_date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->where('attendance_date', '>=', $start->format('Y-m-d'))
+            ->where('attendance_date', '<=', $end->format('Y-m-d'))
             ->get()
             ->keyBy(fn ($r) => $r->attendance_date->format('Y-m-d'));
 
-        $holidays = Holiday::whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+        $holidays = Holiday::where('date', '>=', $start->format('Y-m-d'))
+            ->where('date', '<=', $end->format('Y-m-d'))
             ->get()
             ->keyBy(fn ($h) => $h->date->format('Y-m-d'));
 
@@ -47,11 +55,12 @@ class PayrollService
             'weekly_off' => 0,
             'holiday' => 0,
             'absent' => 0.0,
+            'not_employed' => 0,
         ];
 
         for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
             $key = $date->format('Y-m-d');
-            $status = $this->effectiveStatus($records->get($key)?->status, $date, $employee, $holidays->has($key), $today);
+            $status = $this->dayStatus->resolve($records->get($key)?->status, $date, $employee, $holidays->has($key));
 
             switch ($status) {
                 case 'present':
@@ -89,6 +98,10 @@ class PayrollService
                     $counts['absent'] += 1;
                     break;
 
+                case 'not_employed':
+                    $counts['not_employed'] += 1;
+                    break;
+
                 default:
                     // pending (today) / future — treated as payable, no LOP.
                     break;
@@ -106,22 +119,20 @@ class PayrollService
             'holiday_days' => $counts['holiday'],
             'absent_days' => $counts['absent'],
             'lop_days' => $lopDays,
-            'payable_days' => $daysInMonth - $lopDays,
+            'not_employed_days' => $counts['not_employed'],
+            'payable_days' => $daysInMonth - $lopDays - $counts['not_employed'],
         ];
     }
 
     /**
-     * Compute a full payslip payload for an employee, or null if no active structure.
+     * Compute a full payslip payload for an employee, or null if no salary structure applies.
      *
      * @return array<string, mixed>|null
      */
     public function buildPayslipData(Employee $employee, int $month, int $year): ?array
     {
-        $structure = $employee->salaryStructures()
-            ->where('is_active', true)
-            ->with('components')
-            ->orderByDesc('effective_from')
-            ->first();
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $structure = $this->structures->forPeriod($employee, $start, $start->copy()->endOfMonth())['structure'];
 
         if (! $structure) {
             return null;
@@ -167,8 +178,13 @@ class PayrollService
             ? round($regularGross / $breakdown['days_in_month'], 2)
             : 0.0;
 
-        $lopAmount = round($perDay * $breakdown['lop_days'], 2);
-        $netPay = round($grossEarnings - $lopAmount - $totalDeductions, 2);
+        // Worked out from the exact daily rate. Multiplying the rounded rate left a few
+        // paise over, so a month with no payable days did not come to zero.
+        $rate = $breakdown['days_in_month'] > 0 ? $regularGross / $breakdown['days_in_month'] : 0.0;
+        $lopAmount = round($rate * $breakdown['lop_days'], 2);
+        $unpaidTotal = round($rate * ($breakdown['lop_days'] + $breakdown['not_employed_days']), 2);
+        $notEmployedAmount = round($unpaidTotal - $lopAmount, 2);
+        $netPay = round($grossEarnings - $unpaidTotal - $totalDeductions, 2);
 
         return array_merge($breakdown, [
             'employee_id' => $employee->id,
@@ -182,6 +198,7 @@ class PayrollService
             'other_deductions' => $otherDeductions,
             'per_day_rate' => $perDay,
             'lop_amount' => $lopAmount,
+            'not_employed_amount' => $notEmployedAmount,
             'net_pay' => $netPay,
             'earnings' => $earnings,
             'deductions' => $deductions,
@@ -254,61 +271,197 @@ class PayrollService
 
     /**
      * Generate (or regenerate a draft) payroll run for a month, creating payslips
-     * for every active employee that has a salary structure.
+     * for everyone employed in it who has a salary structure.
      *
-     * @return array{run: PayrollRun, generated: int, skipped: array<int, string>}
+     * @return array{run: PayrollRun, generated: int, skipped: array<int, string>, warnings: list<string>}
      */
     public function generateRun(int $month, int $year, ?int $userId): array
     {
         return DB::transaction(function () use ($month, $year, $userId) {
-            $run = PayrollRun::firstOrNew(['month' => $month, 'year' => $year]);
+            // insertOrIgnore plus a row lock makes two people generating the same month
+            // take turns instead of failing or creating the run twice.
+            PayrollRun::query()->insertOrIgnore([
+                'month' => $month, 'year' => $year, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now(),
+            ]);
 
-            if ($run->exists && $run->isLocked()) {
+            $run = PayrollRun::where('month', $month)->where('year', $year)->lockForUpdate()->firstOrFail();
+
+            if ($run->isLocked()) {
                 throw new \RuntimeException('This payroll is locked and cannot be regenerated.');
             }
 
-            $run->fill(['status' => 'draft', 'generated_by' => $userId])->save();
-
-            // Clear existing draft payslips so regeneration is clean.
+            $run->update(['generated_by' => $userId, 'calculated_at' => now()]);
             $run->payslips()->delete();
-
-            $employees = Employee::with(['salaryStructures' => fn ($q) => $q->where('is_active', true)->with('components')])
-                ->where('status', 'active')
-                ->orderBy('employee_code')
-                ->get();
 
             $generated = 0;
             $skipped = [];
 
-            foreach ($employees as $employee) {
+            foreach ($this->employeesFor($month, $year) as $employee) {
                 $data = $this->buildPayslipData($employee, $month, $year);
 
                 if ($data === null) {
-                    $skipped[] = trim($employee->first_name.' '.($employee->last_name ?? '')).' ('.$employee->employee_code.')';
+                    $skipped[] = $this->label($employee);
 
                     continue;
                 }
 
-                Payslip::updateOrCreate(
-                    ['payroll_run_id' => $run->id, 'employee_id' => $employee->id],
-                    $data,
-                );
+                Payslip::create(['payroll_run_id' => $run->id, ...$data]);
                 $generated++;
             }
 
-            return ['run' => $run->fresh(), 'generated' => $generated, 'skipped' => $skipped];
+            return [
+                'run' => $run->fresh(),
+                'generated' => $generated,
+                'skipped' => $skipped,
+                'warnings' => $this->warnings($run),
+            ];
         });
     }
 
+    /**
+     * Lock a run. Refused while the month is still running, while required employee data
+     * is missing, or when anything changed after the payroll was calculated.
+     */
     public function lockRun(PayrollRun $run, ?int $userId): PayrollRun
     {
-        $run->update([
-            'status' => 'locked',
-            'locked_by' => $userId,
-            'locked_at' => now(),
-        ]);
+        return DB::transaction(function () use ($run, $userId) {
+            $run = PayrollRun::lockForUpdate()->findOrFail($run->id);
 
-        return $run->fresh();
+            if ($run->isLocked()) {
+                throw new \RuntimeException('Payroll is already locked.');
+            }
+
+            $problems = $this->lockProblems($run);
+
+            if ($problems !== []) {
+                throw new \RuntimeException(implode(' ', $problems));
+            }
+
+            $run->update(['status' => 'locked', 'locked_by' => $userId, 'locked_at' => now()]);
+
+            return $run->fresh();
+        });
+    }
+
+    /** @return list<string> */
+    public function lockProblems(PayrollRun $run): array
+    {
+        $end = Carbon::create($run->year, $run->month, 1)->endOfMonth()->startOfDay();
+
+        if (BusinessTime::today()->lte($end)) {
+            return ["This payroll cannot be locked before the month ends on {$end->format('d M Y')}."];
+        }
+
+        // Runs from before calculated_at existed fall back to when they were created.
+        $calculatedOn = BusinessTime::local($run->calculated_at ?? $run->created_at)?->format('Y-m-d');
+
+        if (! $calculatedOn || $calculatedOn <= $end->format('Y-m-d')) {
+            return ['This payroll was calculated before the month ended. Generate it again, review it, then lock it.'];
+        }
+
+        $payslips = $run->payslips()->with('employee.shift')->get()->keyBy('employee_id');
+
+        if ($payslips->isEmpty()) {
+            return ['Cannot lock an empty payroll run.'];
+        }
+
+        $problems = [];
+        $names = fn ($items) => $items->map(fn ($p) => $this->label($p->employee))->implode(', ');
+
+        if (($missing = $payslips->filter(fn ($p) => ! $p->employee->joining_date))->isNotEmpty()) {
+            $problems[] = "Joining date is missing for: {$names($missing)}.";
+        }
+
+        if (($missing = $payslips->filter(fn ($p) => ! $p->employee->shift))->isNotEmpty()) {
+            $problems[] = "Shift is missing for: {$names($missing)}.";
+        }
+
+        if (($negative = $payslips->filter(fn ($p) => (float) $p->net_pay < 0))->isNotEmpty()) {
+            $problems[] = "Net pay is negative for: {$names($negative)}.";
+        }
+
+        if ($this->isOutOfDate($run, $payslips)) {
+            $problems[] = 'Attendance, leave, salary or employee data changed after this payroll was calculated. Generate it again, review it, then lock it.';
+        }
+
+        return $problems;
+    }
+
+    /** @param  \Illuminate\Support\Collection<int, Payslip>  $payslips */
+    private function isOutOfDate(PayrollRun $run, $payslips): bool
+    {
+        $seen = 0;
+
+        foreach ($this->employeesFor($run->month, $run->year) as $employee) {
+            $data = $this->buildPayslipData($employee, $run->month, $run->year);
+
+            if ($data === null) {
+                continue;
+            }
+
+            $payslip = $payslips->get($employee->id);
+            $seen++;
+
+            if (! $payslip) {
+                return true;
+            }
+
+            foreach (['payable_days', 'lop_days', 'gross_earnings', 'fixed_deductions', 'net_pay'] as $field) {
+                if (abs((float) $payslip->{$field} - (float) $data[$field]) >= 0.005) {
+                    return true;
+                }
+            }
+        }
+
+        return $seen !== $payslips->count();
+    }
+
+    /** @return list<string> */
+    private function warnings(PayrollRun $run): array
+    {
+        $start = Carbon::create($run->year, $run->month, 1)->startOfDay();
+        $warnings = [];
+
+        foreach ($run->payslips()->with('employee.shift')->get() as $payslip) {
+            $employee = $payslip->employee;
+            $name = $this->label($employee);
+
+            if (! $employee->joining_date) {
+                $warnings[] = "{$name}: joining date is missing, so the full month was used.";
+            }
+
+            if (! $employee->shift) {
+                $warnings[] = "{$name}: no shift, so weekly offs were not applied.";
+            }
+
+            if ((float) $payslip->net_pay < 0) {
+                $warnings[] = "{$name}: net pay is negative.";
+            }
+
+            $later = $this->structures->forPeriod($employee, $start, $start->copy()->endOfMonth())['later_revision'];
+
+            if ($later) {
+                $warnings[] = "{$name}: salary changes on {$later->effective_from->format('d M Y')}. This month uses the earlier salary; add the difference as an adjustment.";
+            }
+        }
+
+        return $warnings;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, Employee> */
+    private function employeesFor(int $month, int $year)
+    {
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+
+        return Employee::with('shift')
+            ->employedDuring($start, $start->copy()->endOfMonth())
+            ->orderBy('employee_code')
+            ->get();
+    }
+
+    private function label(Employee $employee): string
+    {
+        return "{$employee->full_name} ({$employee->employee_code})";
     }
 
     /**
@@ -337,26 +490,5 @@ class PayrollService
         }
 
         return $map;
-    }
-
-    private function effectiveStatus(?string $recordStatus, Carbon $date, Employee $employee, bool $isHoliday, Carbon $today): ?string
-    {
-        if ($recordStatus) {
-            return $recordStatus;
-        }
-
-        if ($isHoliday) {
-            return 'holiday';
-        }
-
-        if ($date->isWeekend() && $employee->shift?->weekend_off) {
-            return 'weekly_off';
-        }
-
-        if ($date->lt($today)) {
-            return 'absent';
-        }
-
-        return null;
     }
 }

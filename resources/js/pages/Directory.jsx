@@ -212,7 +212,7 @@ export default function Directory() {
                             <div className="input-group input-group-sm" style={{ width: 240 }}>
                                 <span className="input-group-text bg-white"><Search size={14} /></span>
                                 <Form.Control
-                                    placeholder="Name, code, email, phone..."
+                                    placeholder="Name, code, email..."
                                     value={draft.search}
                                     onChange={(e) => setDraft({ ...draft, search: e.target.value })}
                                     onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
@@ -345,11 +345,15 @@ export default function Directory() {
                                     <EnvelopeFill className="text-muted" />
                                     {profile.email ? <a href={`mailto:${profile.email}`}>{profile.email}</a> : '—'}
                                 </Col>
-                                <Col xs={12} className="d-flex align-items-center gap-2">
-                                    <TelephoneFill className="text-muted" />
-                                    {profile.phone ? <a href={`tel:${profile.phone}`}>{profile.phone}</a> : '—'}
-                                </Col>
-                                <Col xs={12} className="text-muted">Joined {fmtDate(profile.joining_date)}</Col>
+                                {profile.phone && (
+                                    <Col xs={12} className="d-flex align-items-center gap-2">
+                                        <TelephoneFill className="text-muted" />
+                                        <a href={`tel:${profile.phone}`}>{profile.phone}</a>
+                                    </Col>
+                                )}
+                                {profile.joining_date && (
+                                    <Col xs={12} className="text-muted">Joined {fmtDate(profile.joining_date)}</Col>
+                                )}
                             </Row>
                             {profile.direct_reports?.length > 0 && (
                                 <div className="mt-4">

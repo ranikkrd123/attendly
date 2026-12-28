@@ -1,18 +1,37 @@
+# This application must only ever expose public/.
+# Best setup: point the web server's document root at public/.
+# This file protects installs where the document root is the project folder.
+Options -Indexes
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Serve existing files/directories directly
-    RewriteCond %{REQUEST_FILENAME} -f [OR]
-    RewriteCond %{REQUEST_FILENAME} -d
-    RewriteRule ^ - [L]
+    # Pass the Authorization header to PHP under CGI/FastCGI
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Serve files from public directory
-    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
-    RewriteRule ^(.*)$ public/$1 [L]
+    # 1. Hidden files (.env, .git, .htaccess) are never served
+    RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
 
-    RewriteCond %{DOCUMENT_ROOT}/public/$1 -d
-    RewriteRule ^(.*)$ public/$1 [L]
+    # 2. Source, private storage and tooling folders are never served
+    RewriteRule ^(app|backups|bootstrap|config|database|node_modules|resources|routes|scripts|storage|test|tests|vendor)(/|$) - [F,L,NC]
 
-    # Laravel front controller
+    # 3. Project files in the root are never served
+    RewriteRule ^(artisan|server\.php)$ - [F,L,NC]
+    RewriteRule ^[^/]+\.(bak|config|dist|env|js|json|key|lock|log|md|pem|sh|sql|tgz|txt|xml|yaml|yml|zip|gz)$ - [E=ROOTFILE:1,NC]
+    RewriteCond %{ENV:ROOTFILE} =1
+    RewriteCond %{REQUEST_URI} !/robots\.txt$ [NC]
+    RewriteRule ^ - [F,L]
+
+    # 4. Built assets come from public/
+    RewriteRule ^(build/.+|favicon\.ico|robots\.txt)$ public/$1 [L]
+
+    # 5. Everything else goes to Laravel, even if a matching file exists
+    RewriteRule ^index\.php$ - [L]
     RewriteRule ^ index.php [L]
+</IfModule>
+
+# Without mod_rewrite the rules above cannot protect anything, so refuse all.
+<IfModule !mod_rewrite.c>
+    Require all denied
 </IfModule>

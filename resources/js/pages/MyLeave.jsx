@@ -13,6 +13,7 @@ import {
 } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
+import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
 import { useNotifications } from '../context/NotificationContext';
 
@@ -20,6 +21,7 @@ const STATUS_BADGE = {
     pending: 'warning',
     approved: 'success',
     rejected: 'danger',
+    cancelled: 'secondary',
 };
 
 const emptyForm = {
@@ -29,6 +31,7 @@ const emptyForm = {
     is_half_day: false,
     half_day_type: 'first_half',
     reason: '',
+    exception_requested: false,
 };
 
 function formatRange(from, to, isHalf, halfType) {
@@ -53,6 +56,9 @@ export default function MyLeave() {
     const [showModal, setShowModal] = useState(false);
     const [form, setForm] = useState(emptyForm);
     const [saving, setSaving] = useState(false);
+    const [formError, setFormError] = useState('');
+    const [cancelTarget, setCancelTarget] = useState(null);
+    const [cancelling, setCancelling] = useState(false);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -89,6 +95,7 @@ export default function MyLeave() {
             return;
         }
         setForm({ ...emptyForm, leave_type_id: leaveTypes[0]?.id || '' });
+        setFormError('');
         setShowModal(true);
     };
 
@@ -103,7 +110,7 @@ export default function MyLeave() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setSaving(true);
-        setAlert({ type: '', message: '' });
+        setFormError('');
         try {
             const payload = {
                 ...form,
@@ -118,9 +125,23 @@ export default function MyLeave() {
             const msg = err.response?.data?.message
                 || Object.values(err.response?.data?.errors || {}).flat().join(' ')
                 || 'Submit failed.';
-            setAlert({ type: 'danger', message: msg });
+            setFormError(msg);
         } finally {
             setSaving(false);
+        }
+    };
+
+    const cancelRequest = async () => {
+        setCancelling(true);
+        try {
+            await api.post(`/leave/requests/${cancelTarget.id}/cancel`);
+            setAlert({ type: 'success', message: 'Leave request cancelled.' });
+            load();
+        } catch (err) {
+            setAlert({ type: 'danger', message: err.response?.data?.message || 'Cancel failed.' });
+        } finally {
+            setCancelTarget(null);
+            setCancelling(false);
         }
     };
 
@@ -207,6 +228,7 @@ export default function MyLeave() {
                                     <th>Reason</th>
                                     <th>Status</th>
                                     <th>Remarks</th>
+                                    <th />
                                 </tr>
                             </thead>
                             <tbody>
@@ -217,7 +239,12 @@ export default function MyLeave() {
                                         <td>{r.days}</td>
                                         <td className="text-muted" style={{ maxWidth: 220 }}>{r.reason || '—'}</td>
                                         <td><Badge bg={STATUS_BADGE[r.status]}>{r.status}</Badge></td>
-                                        <td className="text-muted">{r.admin_remarks || '—'}</td>
+                                        <td className="text-muted">{r.cancel_reason || r.admin_remarks || '—'}</td>
+                                        <td className="text-end">
+                                            {r.status === 'pending' && (
+                                                <Button size="sm" variant="outline-danger" onClick={() => setCancelTarget(r)}>Cancel</Button>
+                                            )}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -232,6 +259,7 @@ export default function MyLeave() {
                         <Modal.Title>Apply for Leave</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
+                        {formError && <Alert variant="danger">{formError}</Alert>}
                         <Row className="g-3">
                             <Col xs={12}>
                                 <Form.Group>
@@ -308,6 +336,16 @@ export default function MyLeave() {
                                     />
                                 </Form.Group>
                             </Col>
+                            <Col xs={12}>
+                                <Form.Check
+                                    type="checkbox"
+                                    id="exception-requested"
+                                    label="Ask HR for an exception if this is more than my balance"
+                                    checked={form.exception_requested}
+                                    onChange={(e) => setForm({ ...form, exception_requested: e.target.checked })}
+                                />
+                                <Form.Text className="text-muted">Weekly offs and holidays are not counted as leave.</Form.Text>
+                            </Col>
                         </Row>
                     </Modal.Body>
                     <Modal.Footer>
@@ -320,6 +358,16 @@ export default function MyLeave() {
                     </Modal.Footer>
                 </Form>
             </Modal>
+
+            <ConfirmModal
+                show={!!cancelTarget}
+                title="Cancel Leave Request"
+                message={`Cancel your request for ${cancelTarget?.days} day(s)?`}
+                confirmLabel="Cancel Request"
+                loading={cancelling}
+                onConfirm={cancelRequest}
+                onCancel={() => setCancelTarget(null)}
+            />
         </div>
     );
 }

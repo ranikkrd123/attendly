@@ -23,7 +23,9 @@ return [
     ],
     'leave' => [
         'label' => 'Leave Management',
-        'actions' => ['view', 'create', 'edit', 'delete', 'export'],
+        // approve: decide and cancel requests. override: allow leave beyond the balance.
+        // create/edit/delete: leave types.
+        'actions' => ['view', 'create', 'edit', 'delete', 'export', 'approve', 'override'],
     ],
     'holidays' => [
         'label' => 'Holidays',
@@ -31,7 +33,7 @@ return [
     ],
     'payroll' => [
         'label' => 'Payroll',
-        'actions' => ['view', 'create', 'edit', 'delete', 'export'],
+        'actions' => ['view', 'create', 'edit', 'delete', 'export', 'lock'],
     ],
     'salary_structures' => [
         'label' => 'Salary Structures',
@@ -68,5 +70,9 @@ return [
     'roles' => [
         'label' => 'Roles & Permissions',
         'actions' => ['view', 'create', 'edit', 'delete'],
+    ],
+    'audit_logs' => [
+        'label' => 'Audit Log',
+        'actions' => ['view'],
     ],
 ];

@@ -5,11 +5,13 @@ import api from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
 import StatusPill from '../components/ui/StatusPill';
+import { useAuth } from '../context/AuthContext';
 import RowActions from '../components/ui/RowActions';
 
 const emptyForm = { name: '', description: '', is_active: true };
 
 export default function Designations() {
+    const { can } = useAuth();
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
@@ -87,7 +89,7 @@ export default function Designations() {
             <PageHeader
                 title="Designations"
                 crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Designations' }]}
-                actions={<Button variant="primary" onClick={openCreate}><PlusLg className="me-2" size={15} /> Add Designation</Button>}
+                actions={can('designations.create') && <Button variant="primary" onClick={openCreate}><PlusLg className="me-2" size={15} /> Add Designation</Button>}
             />
 
             {alert.message && (
@@ -128,8 +130,8 @@ export default function Designations() {
                                         <td><StatusPill status={item.is_active ? 'active' : 'inactive'} /></td>
                                         <td className="text-end">
                                             <RowActions
-                                                onEdit={() => openEdit(item)}
-                                                onDelete={() => setDeleteTarget(item)}
+                                                onEdit={can('designations.edit') ? () => openEdit(item) : undefined}
+                                                onDelete={can('designations.delete') ? () => setDeleteTarget(item) : undefined}
                                                 deleteDisabled={(item.employees_count ?? 0) > 0}
                                                 deleteTitle={(item.employees_count ?? 0) > 0 ? 'Has employees assigned' : 'Delete'}
                                             />

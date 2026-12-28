@@ -18,6 +18,8 @@ class AttendanceSheetExport implements FromArray, WithHeadings, WithTitle, Shoul
         'weekly_off' => 'WO',
         'wfh' => 'WFH',
         'pending' => '',
+        // Before joining or after exit.
+        'not_employed' => '-',
     ];
 
     public function __construct(

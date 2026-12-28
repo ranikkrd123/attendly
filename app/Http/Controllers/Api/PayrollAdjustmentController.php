@@ -4,12 +4,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PayrollAdjustment;
-use App\Models\PayrollRun;
+use App\Services\AuditService;
+use App\Services\PeriodLockService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PayrollAdjustmentController extends Controller
 {
+    public function __construct(
+        private readonly PeriodLockService $periods,
+        private readonly AuditService $audit,
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -38,11 +46,13 @@ class PayrollAdjustmentController extends Controller
             'amount' => ['required', 'numeric', 'min:0.01'],
         ]);
 
-        if ($this->isLocked($validated['month'], $validated['year'])) {
-            return response()->json(['message' => 'Payroll for this month is locked.'], 422);
-        }
+        $adjustment = DB::transaction(function () use ($validated, $request) {
+            $this->periods->assertOpen([Carbon::create($validated['year'], $validated['month'], 1)]);
+            $adjustment = PayrollAdjustment::create($validated + ['created_by' => $request->user()->id]);
+            $this->audit->log('payroll.adjustment_added', $adjustment, null, $validated);
 
-        $adjustment = PayrollAdjustment::create($validated + ['created_by' => $request->user()->id]);
+            return $adjustment;
+        });
 
         return response()->json([
             'message' => 'Adjustment added.',
@@ -52,20 +62,12 @@ class PayrollAdjustmentController extends Controller
 
     public function destroy(PayrollAdjustment $payrollAdjustment): JsonResponse
     {
-        if ($this->isLocked($payrollAdjustment->month, $payrollAdjustment->year)) {
-            return response()->json(['message' => 'Payroll for this month is locked.'], 422);
-        }
-
-        $payrollAdjustment->delete();
+        DB::transaction(function () use ($payrollAdjustment) {
+            $this->periods->assertOpen([Carbon::create($payrollAdjustment->year, $payrollAdjustment->month, 1)]);
+            $this->audit->log('payroll.adjustment_removed', $payrollAdjustment, $payrollAdjustment->attributesToArray());
+            $payrollAdjustment->delete();
+        });
 
         return response()->json(['message' => 'Adjustment removed.']);
-    }
-
-    private function isLocked(int $month, int $year): bool
-    {
-        return PayrollRun::where('month', $month)
-            ->where('year', $year)
-            ->where('status', 'locked')
-            ->exists();
     }
 }

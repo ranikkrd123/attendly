@@ -13,19 +13,20 @@ import {
     Search,
 } from 'react-bootstrap-icons';
 import api from '../api/client';
-import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import StatusPill from '../components/ui/StatusPill';
 import RowActions from '../components/ui/RowActions';
 import Paginator from '../components/ui/Paginator';
 import EmployeeAvatar from '../components/EmployeeAvatar';
+import { useAuth } from '../context/AuthContext';
+import { todayString } from '../utils/dates';
 import { formatINR } from '../utils/format';
 
 const defaultSalary = (joiningDate = '') => ({
     enabled: true,
     has_existing: false,
-    effective_from: joiningDate || new Date().toISOString().slice(0, 10),
+    effective_from: joiningDate || todayString(),
     basic: '',
     hra: '',
     special_allowance: '',
@@ -64,6 +65,9 @@ function fmtDate(d) {
 }
 
 export default function Employees() {
+    const { can } = useAuth();
+    const canSetSalary = can('salary_structures.create');
+    const newSalary = (joiningDate) => ({ ...defaultSalary(joiningDate), enabled: canSetSalary });
     const [items, setItems] = useState([]);
     const [meta, setMeta] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -83,8 +87,10 @@ export default function Employees() {
     const [salary, setSalary] = useState(defaultSalary());
     const [salaryLoading, setSalaryLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [deleteTarget, setDeleteTarget] = useState(null);
-    const [deleting, setDeleting] = useState(false);
+    const [statusTarget, setStatusTarget] = useState(null);
+    const [statusForm, setStatusForm] = useState({ exit_date: '', reason: '' });
+    const [statusError, setStatusError] = useState('');
+    const [statusSaving, setStatusSaving] = useState(false);
 
     const loadOptions = useCallback(async () => {
         try {
@@ -123,7 +129,7 @@ export default function Employees() {
     const openCreate = () => {
         setEditing(null);
         setForm(emptyForm);
-        setSalary(defaultSalary());
+        setSalary(newSalary());
         setShowModal(true);
     };
 
@@ -150,10 +156,10 @@ export default function Employees() {
                     existing_net: s.net,
                 });
             } else {
-                setSalary(defaultSalary(joiningDate));
+                setSalary({ ...newSalary(joiningDate), enabled: false });
             }
         } catch {
-            setSalary(defaultSalary(joiningDate));
+            setSalary({ ...newSalary(joiningDate), enabled: false });
         } finally {
             setSalaryLoading(false);
         }
@@ -182,8 +188,9 @@ export default function Employees() {
             create_account: false,
             password: '',
         });
+        setSalary({ ...newSalary(joiningDate), enabled: false });
         setShowModal(true);
-        loadSalaryForEdit(item.id, joiningDate);
+        if (canSetSalary) loadSalaryForEdit(item.id, joiningDate);
     };
 
     const openView = async (item) => {
@@ -251,20 +258,31 @@ export default function Employees() {
         }
     };
 
-    const handleDelete = async () => {
-        if (!deleteTarget) return;
-        setDeleting(true);
+    const openStatus = (item) => {
+        setStatusTarget(item);
+        setStatusForm({ exit_date: todayString(), reason: '' });
+        setStatusError('');
+    };
+
+    const archiving = statusTarget?.status === 'active';
+
+    const saveStatus = async (e) => {
+        e.preventDefault();
+        setStatusSaving(true);
+        setStatusError('');
         try {
-            await api.delete(`/employees/${deleteTarget.id}`);
-            setAlert({ type: 'success', message: 'Employee deleted successfully.' });
-            setDeleteTarget(null);
+            const { data } = await api.post(
+                `/employees/${statusTarget.id}/${archiving ? 'archive' : 'restore'}`,
+                archiving ? statusForm : { reason: statusForm.reason },
+            );
+            setAlert({ type: 'success', message: data.message });
+            setStatusTarget(null);
             loadItems();
             loadStats();
         } catch (err) {
-            setAlert({ type: 'danger', message: err.response?.data?.message || 'Delete failed.' });
-            setDeleteTarget(null);
+            setStatusError(err.response?.data?.message || 'Could not save.');
         } finally {
-            setDeleting(false);
+            setStatusSaving(false);
         }
     };
 
@@ -296,7 +314,7 @@ export default function Employees() {
             <PageHeader
                 title="Employees"
                 crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Employees' }]}
-                actions={(
+                actions={can('employees.create') && (
                     <>
                         <Button variant="light" className="border" onClick={() => setAlert({ type: 'info', message: 'Bulk employee import is coming soon.' })}>
                             <Upload className="me-2" size={15} /> Import Employees
@@ -454,8 +472,9 @@ export default function Employees() {
                                         <td className="text-end">
                                             <RowActions
                                                 onView={() => openView(item)}
-                                                onEdit={() => openEdit(item)}
-                                                onDelete={() => setDeleteTarget(item)}
+                                                onEdit={can('employees.edit') ? () => openEdit(item) : undefined}
+                                                onArchive={can('employees.delete') ? () => openStatus(item) : undefined}
+                                                archived={item.status !== 'active'}
                                             />
                                         </td>
                                     </tr>
@@ -518,14 +537,22 @@ export default function Employees() {
                                     {!viewing.profile.is_complete && (
                                         <Col xs={12}>
                                             <div className="small text-muted">
-                                                Pending: {viewing.profile.items.filter((i) => !i.complete).map((i) => i.label).join(', ')}
+                                                {viewing.profile.items.length > 0 && 'Pending: '}{viewing.profile.items.filter((i) => !i.complete).map((i) => i.label).join(', ')}
                                             </div>
                                         </Col>
                                     )}
                                 </>
                             )}
-                            <Col xs={12}><hr className="my-2" /><h6 className="text-secondary mb-2">Salary Structure</h6></Col>
-                            {viewing.salary_summary ? (
+                            {viewing.exit_date && (
+                                <>
+                                    <Col xs={6}><div className="text-muted">Exit Date</div><div className="fw-medium">{fmtDate(viewing.exit_date)}</div></Col>
+                                    <Col xs={6}><div className="text-muted">Exit Reason</div><div className="fw-medium">{viewing.exit_reason || '—'}</div></Col>
+                                </>
+                            )}
+                            {viewing.can_view_salary && (
+                                <Col xs={12}><hr className="my-2" /><h6 className="text-secondary mb-2">Salary Structure</h6></Col>
+                            )}
+                            {!viewing.can_view_salary ? null : viewing.salary_summary ? (
                                 <>
                                     <Col xs={6}><div className="text-muted">Effective From</div><div className="fw-medium">{fmtDate(viewing.salary_summary.effective_from)}</div></Col>
                                     <Col xs={6}><div className="text-muted">Monthly Gross</div><div className="fw-medium">{formatINR(viewing.salary_summary.gross)}</div></Col>
@@ -553,7 +580,7 @@ export default function Employees() {
                 )}
                 <Modal.Footer>
                     <Button variant="secondary" onClick={() => setViewing(null)}>Close</Button>
-                    {viewing && <Button variant="primary" onClick={() => { openEdit(viewing); setViewing(null); }}>Edit</Button>}
+                    {viewing && can('employees.edit') && <Button variant="primary" onClick={() => { openEdit(viewing); setViewing(null); }}>Edit</Button>}
                 </Modal.Footer>
             </Modal>
 
@@ -598,7 +625,7 @@ export default function Employees() {
                             </Col>
                             <Col md={4}>
                                 <Form.Label>Date of Birth</Form.Label>
-                                <Form.Control type="date" value={form.date_of_birth} max={new Date().toISOString().slice(0, 10)}
+                                <Form.Control type="date" value={form.date_of_birth} max={todayString()}
                                     onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
                             </Col>
                             <Col md={4}>
@@ -649,13 +676,6 @@ export default function Employees() {
                                     {options.shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                                 </Form.Select>
                             </Col>
-                            <Col md={4}>
-                                <Form.Label>Status</Form.Label>
-                                <Form.Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                                    <option value="active">Active</option>
-                                    <option value="inactive">Inactive</option>
-                                </Form.Select>
-                            </Col>
                             <Col md={12}>
                                 <hr className="my-2" />
                                 <h6 className="text-secondary mb-0">Bank Details <span className="fw-normal small text-muted">(for salary bank advice)</span></h6>
@@ -672,29 +692,31 @@ export default function Employees() {
                                 <Form.Label>IFSC</Form.Label>
                                 <Form.Control value={form.bank_ifsc} onChange={(e) => setForm({ ...form, bank_ifsc: e.target.value.toUpperCase() })} />
                             </Col>
-                            <Col md={12}>
-                                <hr className="my-2" />
-                                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <h6 className="text-secondary mb-0">
-                                        Initial Salary Structure
-                                        <span className="fw-normal small text-muted ms-2">(for payroll &amp; payslips)</span>
-                                    </h6>
-                                    <Form.Check
-                                        type="switch"
-                                        id="setup-salary"
-                                        label={editing && salary.has_existing ? 'Update salary structure' : 'Set salary now'}
-                                        checked={salary.enabled}
-                                        onChange={(e) => setSalary((s) => ({ ...s, enabled: e.target.checked }))}
-                                    />
-                                </div>
-                                {editing && salary.has_existing && !salary.enabled && (
-                                    <p className="small text-muted mt-2 mb-0">
-                                        Current gross: <strong>{formatINR(salary.existing_gross)}</strong> / month.
-                                        Enable update to replace with a new structure, or use{' '}
-                                        <Link to="/salary-structures">Salary Structures</Link> for detailed edits.
-                                    </p>
-                                )}
-                            </Col>
+                            {canSetSalary && (
+                                <Col md={12}>
+                                    <hr className="my-2" />
+                                    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <h6 className="text-secondary mb-0">
+                                            Initial Salary Structure
+                                            <span className="fw-normal small text-muted ms-2">(for payroll &amp; payslips)</span>
+                                        </h6>
+                                        <Form.Check
+                                            type="switch"
+                                            id="setup-salary"
+                                            label={editing && salary.has_existing ? 'Update salary structure' : 'Set salary now'}
+                                            checked={salary.enabled}
+                                            onChange={(e) => setSalary((s) => ({ ...s, enabled: e.target.checked }))}
+                                        />
+                                    </div>
+                                    {editing && salary.has_existing && !salary.enabled && (
+                                        <p className="small text-muted mt-2 mb-0">
+                                            Current gross: <strong>{formatINR(salary.existing_gross)}</strong> / month.
+                                            Enable update to add a revision from its effective date, or use{' '}
+                                            <Link to="/salary-structures">Salary Structures</Link> for detailed edits.
+                                        </p>
+                                    )}
+                                </Col>
+                            )}
                             {salary.enabled && (
                                 <>
                                     {salaryLoading ? (
@@ -803,10 +825,11 @@ export default function Employees() {
                                     {form.create_account && (
                                         <div className="mt-2">
                                             <Form.Label>Password</Form.Label>
-                                            <Form.Control type="password" value={form.password}
-                                                placeholder="Min 8 characters (default: password)"
+                                            <Form.Control type="password" value={form.password} required minLength={10}
+                                                autoComplete="new-password"
+                                                placeholder="At least 10 characters, with letters and numbers"
                                                 onChange={(e) => setForm({ ...form, password: e.target.value })} />
-                                            <Form.Text className="text-muted">Employee logs in with the email above.</Form.Text>
+                                            <Form.Text className="text-muted">Employee logs in with the email above. Ask them to change this password after signing in.</Form.Text>
                                         </div>
                                     )}
                                 </Col>
@@ -820,16 +843,39 @@ export default function Employees() {
                 </Form>
             </Modal>
 
-            <ConfirmModal
-                show={!!deleteTarget}
-                title="Delete Employee"
-                message={`Delete "${deleteTarget?.first_name} ${deleteTarget?.last_name || ''}"? This also removes their login account.`}
-                confirmLabel="Delete"
-                confirmVariant="danger"
-                loading={deleting}
-                onConfirm={handleDelete}
-                onCancel={() => setDeleteTarget(null)}
-            />
+            <Modal show={!!statusTarget} onHide={() => setStatusTarget(null)} centered>
+                <Form onSubmit={saveStatus}>
+                    <Modal.Header closeButton>
+                        <Modal.Title>{archiving ? 'Archive Employee' : 'Restore Employee'}</Modal.Title>
+                    </Modal.Header>
+                    <Modal.Body>
+                        <p>
+                            {archiving
+                                ? `${statusTarget?.first_name} ${statusTarget?.last_name || ''} will be signed out and can no longer log in. Attendance, leave, payslips and documents are kept.`
+                                : `${statusTarget?.first_name} ${statusTarget?.last_name || ''} will be active again and can log in.`}
+                        </p>
+                        {statusError && <Alert variant="danger">{statusError}</Alert>}
+                        {archiving && (
+                            <Form.Group className="mb-3" controlId="exit-date">
+                                <Form.Label>Last working day</Form.Label>
+                                <Form.Control type="date" required max={todayString()} value={statusForm.exit_date}
+                                    onChange={(e) => setStatusForm({ ...statusForm, exit_date: e.target.value })} />
+                            </Form.Group>
+                        )}
+                        <Form.Group controlId="status-reason">
+                            <Form.Label>Reason</Form.Label>
+                            <Form.Control as="textarea" rows={2} required maxLength={500} value={statusForm.reason}
+                                onChange={(e) => setStatusForm({ ...statusForm, reason: e.target.value })} />
+                        </Form.Group>
+                    </Modal.Body>
+                    <Modal.Footer>
+                        <Button variant="secondary" onClick={() => setStatusTarget(null)} disabled={statusSaving}>Cancel</Button>
+                        <Button type="submit" variant={archiving ? 'danger' : 'primary'} disabled={statusSaving}>
+                            {statusSaving ? 'Saving...' : archiving ? 'Archive' : 'Restore'}
+                        </Button>
+                    </Modal.Footer>
+                </Form>
+            </Modal>
         </div>
     );
 }

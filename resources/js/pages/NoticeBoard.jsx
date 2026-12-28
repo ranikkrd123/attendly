@@ -67,7 +67,8 @@ function eventRange(item) {
 }
 
 export default function NoticeBoard() {
-    const { isAdmin } = useAuth();
+    const { can } = useAuth();
+    const canManage = can('notice_board.create', 'notice_board.edit');
     const { pollNow } = useNotifications();
     const [tab, setTab] = useState('policy');
     const [categories, setCategories] = useState([]);
@@ -116,12 +117,12 @@ export default function NoticeBoard() {
     }, []);
 
     const loadStats = useCallback(async () => {
-        if (!isAdmin) return;
+        if (!canManage) return;
         try {
             const { data } = await api.get('/notices/stats');
             setStats(data);
         } catch { /* ignore */ }
-    }, [isAdmin]);
+    }, [canManage]);
 
     const loadItems = useCallback(async () => {
         setLoading(true);
@@ -132,7 +133,7 @@ export default function NoticeBoard() {
                 page,
                 per_page: perPage,
             };
-            if (!isAdmin && tab === 'event') {
+            if (!canManage && tab === 'event') {
                 params.upcoming_events = '1';
             }
             const { data } = await api.get('/notices', { params });
@@ -149,7 +150,7 @@ export default function NoticeBoard() {
         } finally {
             setLoading(false);
         }
-    }, [applied, page, perPage, tab, isAdmin]);
+    }, [applied, page, perPage, tab, canManage]);
 
     useEffect(() => { loadStats(); }, [loadStats]);
     useEffect(() => { loadItems(); }, [loadItems]);
@@ -322,7 +323,7 @@ export default function NoticeBoard() {
             <PageHeader
                 title="Notice Board"
                 crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Notice Board' }]}
-                actions={isAdmin && (
+                actions={canManage && (
                     <Button variant="primary" onClick={openCreate}>
                         <PlusLg className="me-2" size={15} />
                         {tab === 'policy' ? 'Add Policy' : 'Add Event'}
@@ -336,7 +337,7 @@ export default function NoticeBoard() {
                 </Alert>
             )}
 
-            {isAdmin && stats && (
+            {canManage && stats && (
                 <Row className="g-3 mb-4">
                     {tab === 'policy' ? (
                         <>
@@ -390,7 +391,7 @@ export default function NoticeBoard() {
                                 onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
                             />
                         </div>
-                        {isAdmin && (
+                        {canManage && (
                             <Form.Select size="sm" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} style={{ width: 130 }}>
                                 <option value="">All status</option>
                                 <option value="draft">Draft</option>
@@ -422,7 +423,7 @@ export default function NoticeBoard() {
                         No {tab === 'policy' ? 'policies' : 'events'} found.
                     </p>
                 </Card>
-            ) : isAdmin ? (
+            ) : canManage ? (
                 <Card className="data-card">
                     <div className="table-responsive">
                         <table className="data-table">
@@ -539,7 +540,7 @@ export default function NoticeBoard() {
                                 {viewing.type === 'policy' && viewing.category && (
                                     <StatusPill variant="blue" label={CATEGORY_LABELS[viewing.category] || viewing.category} />
                                 )}
-                                {isAdmin && <StatusPill variant={STATUS_VARIANT[viewing.status]} label={viewing.status} />}
+                                {canManage && <StatusPill variant={STATUS_VARIANT[viewing.status]} label={viewing.status} />}
                                 {viewing.is_pinned && <StatusPill variant="amber" label="Pinned" />}
                                 <span className="small text-muted ms-auto">
                                     {viewing.author_name && `${viewing.author_name} · `}
@@ -573,7 +574,7 @@ export default function NoticeBoard() {
                     )}
                 </Modal.Body>
                 <Modal.Footer>
-                    {isAdmin && viewing?.id && (
+                    {canManage && viewing?.id && (
                         <Button variant="outline-primary" onClick={() => { setViewing(null); openEdit(viewing); }}>Edit</Button>
                     )}
                     <Button variant="secondary" onClick={() => setViewing(null)}>Close</Button>
@@ -581,7 +582,7 @@ export default function NoticeBoard() {
             </Modal>
 
             {/* Create / Edit modal */}
-            {isAdmin && (
+            {canManage && (
                 <Modal show={showForm} onHide={() => setShowForm(false)} size="lg" centered>
                     <Form onSubmit={handleSave}>
                         <Modal.Header closeButton>

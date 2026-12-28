@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\SalaryStructure;
+use App\Services\SalaryStructureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class SalaryStructureController extends Controller
 {
+    public function __construct(private readonly SalaryStructureService $structures) {}
+
     /** List employees with their active structure summary. */
     public function index(Request $request): JsonResponse
     {
@@ -68,64 +70,31 @@ class SalaryStructureController extends Controller
         ]);
     }
 
-    /** Create / replace the active structure for an employee. */
+    /** Save a new salary revision. Earlier structures are kept for earlier months. */
     public function store(Request $request, Employee $employee): JsonResponse
     {
-        $validated = $this->validatePayload($request);
-
-        $structure = DB::transaction(function () use ($employee, $validated) {
-            // Deactivate any current active structures.
-            $employee->salaryStructures()->where('is_active', true)->update(['is_active' => false]);
-
-            $structure = $employee->salaryStructures()->create([
-                'effective_from' => $validated['effective_from'],
-                'is_active' => true,
-                'remarks' => $validated['remarks'] ?? null,
-                'pf_applicable' => $validated['pf_applicable'],
-                'esi_applicable' => $validated['esi_applicable'],
-                'pt_applicable' => $validated['pt_applicable'],
-                'tds_amount' => $validated['tds_amount'],
-            ]);
-
-            $this->syncComponents($structure, $validated['components']);
-
-            return $structure;
-        });
+        $structure = $this->structures->create($employee, $this->validatePayload($request));
 
         return response()->json([
             'message' => 'Salary structure saved.',
-            'structure' => $structure->load('components'),
+            'structure' => $structure,
         ], 201);
     }
 
     /** Update an existing structure in place. */
     public function update(Request $request, SalaryStructure $salaryStructure): JsonResponse
     {
-        $validated = $this->validatePayload($request);
-
-        DB::transaction(function () use ($salaryStructure, $validated) {
-            $salaryStructure->update([
-                'effective_from' => $validated['effective_from'],
-                'remarks' => $validated['remarks'] ?? null,
-                'pf_applicable' => $validated['pf_applicable'],
-                'esi_applicable' => $validated['esi_applicable'],
-                'pt_applicable' => $validated['pt_applicable'],
-                'tds_amount' => $validated['tds_amount'],
-            ]);
-
-            $salaryStructure->components()->delete();
-            $this->syncComponents($salaryStructure, $validated['components']);
-        });
+        $structure = $this->structures->update($salaryStructure, $this->validatePayload($request));
 
         return response()->json([
             'message' => 'Salary structure updated.',
-            'structure' => $salaryStructure->fresh('components'),
+            'structure' => $structure,
         ]);
     }
 
     public function destroy(SalaryStructure $salaryStructure): JsonResponse
     {
-        $salaryStructure->delete();
+        $this->structures->delete($salaryStructure);
 
         return response()->json(['message' => 'Salary structure deleted.']);
     }
@@ -147,20 +116,5 @@ class SalaryStructureController extends Controller
             'components.*.name' => ['required', 'string', 'max:100'],
             'components.*.amount' => ['required', 'numeric', 'min:0'],
         ]);
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $components
-     */
-    private function syncComponents(SalaryStructure $structure, array $components): void
-    {
-        foreach (array_values($components) as $i => $component) {
-            $structure->components()->create([
-                'category' => $component['category'],
-                'name' => $component['name'],
-                'amount' => $component['amount'],
-                'sort_order' => $i,
-            ]);
-        }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -22,15 +23,18 @@ class AttendanceDaily extends Model
         'is_corrected',
         'corrected_by',
         'import_batch_id',
+        'leave_request_id',
         'remarks',
     ];
 
     protected function casts(): array
     {
         return [
-            'attendance_date' => 'date',
-            'check_in' => 'datetime',
-            'check_out' => 'datetime',
+            'attendance_date' => DateOnly::class,
+            // Company-local clock times, as read from the machine. They are not UTC, so
+            // they are sent without a zone marker.
+            'check_in' => 'datetime:Y-m-d\TH:i:s',
+            'check_out' => 'datetime:Y-m-d\TH:i:s',
             'missing_checkout' => 'boolean',
             'is_corrected' => 'boolean',
         ];
@@ -39,6 +43,11 @@ class AttendanceDaily extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function leaveRequest(): BelongsTo
+    {
+        return $this->belongsTo(LeaveRequest::class);
     }
 
     public function correctedBy(): BelongsTo

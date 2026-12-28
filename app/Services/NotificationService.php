@@ -22,17 +22,17 @@ class NotificationService
     }
 
     /**
-     * Notify every user with admin panel access (legacy admin role or admin-level assigned role).
+     * Notify active users with an admin-level role, or only those who also hold a permission.
      */
-    public function notifyAdmins(string $title, ?string $body = null, ?string $link = null, string $type = 'info'): void
+    public function notifyAdmins(string $title, ?string $body = null, ?string $link = null, string $type = 'info', ?string $permission = null): void
     {
         $adminIds = User::query()
-            ->where(function ($q) {
-                $q->where('role', 'admin')
-                    ->orWhereHas('roleModel', fn ($r) => $r->where('access_level', 'admin'));
-            })
-            ->pluck('id')
-            ->unique();
+            ->where('is_active', true)
+            ->whereHas('roleModel', fn ($r) => $r->where('access_level', 'admin')->where('is_active', true))
+            ->with('roleModel.permissions')
+            ->get()
+            ->filter(fn (User $user) => $permission === null || $user->hasPermission($permission))
+            ->pluck('id');
 
         foreach ($adminIds as $id) {
             $this->notify($id, $title, $body, $link, $type);

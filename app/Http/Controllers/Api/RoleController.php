@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AuditService;
+use App\Services\RoleGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -13,6 +15,11 @@ use Illuminate\Validation\Rule;
 
 class RoleController extends Controller
 {
+    public function __construct(
+        private readonly RoleGuardService $guard,
+        private readonly AuditService $audit,
+    ) {}
+
     public function stats(): JsonResponse
     {
         return response()->json([
@@ -99,6 +106,7 @@ class RoleController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $this->validateRole($request);
+        $this->guard->assertCanSaveRole($request->user(), null, $validated['permission_ids'] ?? null);
 
         $slug = Str::slug($validated['name']);
         $base = $slug;
@@ -118,6 +126,7 @@ class RoleController extends Controller
         }
 
         $role->load('permissions')->loadCount(['users', 'permissions']);
+        $this->audit->log('role.created', $role, null, $this->roleSnapshot($role));
 
         return response()->json([
             'message' => 'Role created successfully.',
@@ -128,6 +137,8 @@ class RoleController extends Controller
     public function update(Request $request, Role $role): JsonResponse
     {
         $validated = $this->validateRole($request, updating: true, role: $role);
+        $this->guard->assertCanSaveRole($request->user(), $role, $validated['permission_ids'] ?? null);
+        $before = $this->roleSnapshot($role);
 
         $role->update(collect($validated)->except('permission_ids')->toArray());
 
@@ -138,6 +149,7 @@ class RoleController extends Controller
         $this->syncUsersAccessLevel($role);
 
         $role->load('permissions')->loadCount(['users', 'permissions']);
+        $this->audit->log('role.updated', $role, $before, $this->roleSnapshot($role));
 
         return response()->json([
             'message' => 'Role updated successfully.',
@@ -145,8 +157,10 @@ class RoleController extends Controller
         ]);
     }
 
-    public function destroy(Role $role): JsonResponse
+    public function destroy(Request $request, Role $role): JsonResponse
     {
+        $this->guard->assertCanSaveRole($request->user(), $role, null);
+
         if ($role->is_system) {
             return response()->json(['message' => 'System roles cannot be deleted.'], 422);
         }
@@ -155,6 +169,7 @@ class RoleController extends Controller
             return response()->json(['message' => 'Cannot delete a role that is assigned to users.'], 422);
         }
 
+        $this->audit->log('role.deleted', $role, $this->roleSnapshot($role));
         $role->permissions()->detach();
         $role->delete();
 
@@ -217,23 +232,20 @@ class RoleController extends Controller
             'role_id' => ['nullable', 'exists:roles,id'],
         ]);
 
-        if ($validated['role_id']) {
-            $role = Role::findOrFail($validated['role_id']);
+        // Clearing the role means the ordinary Employee role: an account without a role has no access.
+        $role = $validated['role_id']
+            ? Role::findOrFail($validated['role_id'])
+            : Role::where('slug', 'employee')->firstOrFail();
 
-            if (! $role->is_active) {
-                return response()->json(['message' => 'Cannot assign an inactive role.'], 422);
-            }
-
-            $user->update([
-                'role_id' => $role->id,
-                'role' => $role->access_level,
-            ]);
-        } else {
-            $user->update([
-                'role_id' => null,
-                'role' => 'employee',
-            ]);
+        if (! $role->is_active) {
+            return response()->json(['message' => 'Cannot assign an inactive role.'], 422);
         }
+
+        $this->guard->assertCanAssign($request->user(), $user, $role);
+        $before = $user->roleModel?->slug;
+
+        $user->update(['role_id' => $role->id, 'role' => $role->access_level]);
+        $this->audit->log('user.role_changed', $user, ['role' => $before], ['role' => $role->slug], employeeId: $user->employee?->id);
 
         $user->load('roleModel:id,name,slug,access_level');
 
@@ -264,15 +276,28 @@ class RoleController extends Controller
                 $updating ? 'sometimes' : 'required',
                 Rule::in(['admin', 'employee']),
                 function ($attribute, $value, $fail) use ($role) {
-                    if ($role?->is_system && $role->slug === 'super_admin' && $value !== 'admin') {
-                        $fail('Super Admin must have admin access level.');
+                    if ($role?->is_system && $value !== $role->access_level) {
+                        $fail('The access level of a built-in role cannot be changed.');
                     }
                 },
             ],
-            'is_active' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean', function ($attribute, $value, $fail) use ($role) {
+                if (in_array($role?->slug, ['super_admin', 'employee'], true) && ! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+                    $fail('This built-in role must stay active.');
+                }
+            }],
             'permission_ids' => ['nullable', 'array'],
             'permission_ids.*' => ['integer', 'exists:permissions,id'],
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function roleSnapshot(Role $role): array
+    {
+        return [
+            ...$role->only(['name', 'access_level', 'is_active']),
+            'permissions' => $role->permissions()->orderBy('key')->pluck('key')->all(),
+        ];
     }
 
     private function syncUsersAccessLevel(Role $role): void

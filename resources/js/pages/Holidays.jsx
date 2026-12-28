@@ -14,6 +14,7 @@ import api from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
 import StatusPill from '../components/ui/StatusPill';
+import { useAuth } from '../context/AuthContext';
 import RowActions from '../components/ui/RowActions';
 
 const emptyForm = { name: '', date: '', is_optional: false, description: '' };
@@ -21,6 +22,7 @@ const emptyForm = { name: '', date: '', is_optional: false, description: '' };
 const YEARS = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i);
 
 export default function Holidays() {
+    const { can } = useAuth();
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [year, setYear] = useState(new Date().getFullYear());
@@ -139,11 +141,15 @@ export default function Holidays() {
                 crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Holidays' }]}
                 actions={(
                     <>
-                        <Button variant="light" className="border" onClick={() => fileRef.current?.click()} disabled={importing}>
-                            <Upload className="me-2" size={15} /> {importing ? 'Importing...' : 'Import Excel'}
-                        </Button>
+                        {can('holidays.import') && (
+                            <Button variant="light" className="border" onClick={() => fileRef.current?.click()} disabled={importing}>
+                                <Upload className="me-2" size={15} /> {importing ? 'Importing...' : 'Import Excel'}
+                            </Button>
+                        )}
                         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="d-none" onChange={handleImport} />
-                        <Button variant="primary" onClick={openCreate}><PlusLg className="me-2" size={15} /> Add Holiday</Button>
+                        {can('holidays.create') && (
+                            <Button variant="primary" onClick={openCreate}><PlusLg className="me-2" size={15} /> Add Holiday</Button>
+                        )}
                     </>
                 )}
             />
@@ -192,7 +198,7 @@ export default function Holidays() {
                                         </td>
                                         <td className="cell-sub">{item.description || '—'}</td>
                                         <td className="text-end">
-                                            <RowActions onEdit={() => openEdit(item)} onDelete={() => setDeleteTarget(item)} />
+                                            <RowActions onEdit={can('holidays.edit') ? () => openEdit(item) : undefined} onDelete={can('holidays.delete') ? () => setDeleteTarget(item) : undefined} />
                                         </td>
                                     </tr>
                                 ))}

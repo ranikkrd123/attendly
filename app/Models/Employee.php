@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -26,7 +29,11 @@ class Employee extends Model
         'manager_id',
         'shift_id',
         'joining_date',
+        'exit_date',
+        'exit_reason',
         'status',
+        'archived_at',
+        'archived_by',
         'profile_completed_at',
         'profile_reminder_sent_at',
     ];
@@ -34,11 +41,38 @@ class Employee extends Model
     protected function casts(): array
     {
         return [
-            'joining_date' => 'date',
-            'date_of_birth' => 'date',
+            'joining_date' => DateOnly::class,
+            'exit_date' => DateOnly::class,
+            'archived_at' => 'datetime',
+            'date_of_birth' => DateOnly::class,
             'profile_completed_at' => 'datetime',
             'profile_reminder_sent_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function () {
+            throw new \LogicException('Employees are archived, not deleted.');
+        });
+    }
+
+    /** False before the joining date and after the exit date. A missing date sets no limit. */
+    public function isEmployedOn(CarbonInterface $date): bool
+    {
+        $day = $date->format('Y-m-d');
+
+        return ! ($this->joining_date && $day < $this->joining_date->format('Y-m-d'))
+            && ! ($this->exit_date && $day > $this->exit_date->format('Y-m-d'));
+    }
+
+    /** Employed for at least one day of the period, including people who have since left. */
+    public function scopeEmployedDuring(Builder $query, CarbonInterface $from, CarbonInterface $to): Builder
+    {
+        return $query
+            ->where(fn ($q) => $q->where('status', 'active')->orWhereNotNull('exit_date'))
+            ->where(fn ($q) => $q->whereNull('exit_date')->orWhere('exit_date', '>=', $from->format('Y-m-d')))
+            ->where(fn ($q) => $q->whereNull('joining_date')->orWhere('joining_date', '<=', $to->format('Y-m-d')));
     }
 
     public function user(): BelongsTo
@@ -125,7 +159,8 @@ class Employee extends Model
         return trim($this->first_name.' '.($this->last_name ?? ''));
     }
 
-    public function toDirectoryArray(): array
+    /** @param  bool  $includePrivate  Phone and joining date, for staff who manage employees. */
+    public function toDirectoryArray(bool $includePrivate = false): array
     {
         return [
             'id' => $this->id,
@@ -134,14 +169,14 @@ class Employee extends Model
             'last_name' => $this->last_name,
             'name' => $this->full_name,
             'email' => $this->email,
-            'phone' => $this->phone,
+            'phone' => $includePrivate ? $this->phone : null,
             'department' => $this->department?->name,
             'department_id' => $this->department_id,
             'designation' => $this->designation?->name,
             'designation_id' => $this->designation_id,
             'manager_id' => $this->manager_id,
             'manager_name' => $this->manager?->full_name,
-            'joining_date' => $this->joining_date?->format('Y-m-d'),
+            'joining_date' => $includePrivate ? $this->joining_date?->format('Y-m-d') : null,
             'has_profile_photo' => $this->hasProfilePhoto(),
         ];
     }

@@ -106,9 +106,15 @@ export default function PayslipModal({ payslipId, onClose }) {
                                                 <td className="text-end">{formatINR(data.lop_amount)}</td>
                                             </tr>
                                         )}
+                                        {Number(data.not_employed_amount) > 0 && (
+                                            <tr>
+                                                <td>Before joining / after exit ({Number(data.not_employed_days)} d)</td>
+                                                <td className="text-end">{formatINR(data.not_employed_amount)}</td>
+                                            </tr>
+                                        )}
                                         <tr className="fw-semibold">
                                             <td>Total</td>
-                                            <td className="text-end">{formatINR(Number(data.fixed_deductions) + Number(data.lop_amount))}</td>
+                                            <td className="text-end">{formatINR(Number(data.fixed_deductions) + Number(data.lop_amount) + Number(data.not_employed_amount || 0))}</td>
                                         </tr>
                                     </tbody>
                                 </Table>

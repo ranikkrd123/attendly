@@ -18,12 +18,14 @@ class AttendanceService
 
     /**
      * Rebuild the attendance_daily summary for a given employee and date
-     * from the stored punches. Preserves HR-corrected records.
+     * from the stored punches. HR-corrected records are left alone. Days on approved
+     * leave keep their leave status but still take the punches, so importing after a
+     * half-day approval no longer loses the hours worked.
      */
     public function rebuildDaily(int $employeeId, string $date, ?int $importBatchId = null): ?AttendanceDaily
     {
         $existing = AttendanceDaily::where('employee_id', $employeeId)
-            ->whereDate('attendance_date', $date)
+            ->where('attendance_date', $date)
             ->first();
 
         if ($existing && $existing->is_corrected) {
@@ -49,7 +51,9 @@ class AttendanceService
             $workMinutes = $checkIn->diffInMinutes($checkOut);
         }
 
-        $lateMinutes = $this->calculateLateMinutes($employeeId, $checkIn);
+        $onLeave = $existing?->leave_request_id !== null;
+        $morningOff = $onLeave && ($existing->status === 'leave' || $existing->leaveRequest?->half_day_type === 'first_half');
+        $lateMinutes = $morningOff ? 0 : $this->calculateLateMinutes($employeeId, $checkIn);
 
         return AttendanceDaily::updateOrCreate(
             ['employee_id' => $employeeId, 'attendance_date' => $date],
@@ -60,8 +64,8 @@ class AttendanceService
                 'total_work_minutes' => $workMinutes,
                 'late_minutes' => $lateMinutes,
                 'missing_checkout' => $missingCheckout,
-                'status' => 'present',
-                'import_batch_id' => $importBatchId,
+                'status' => $onLeave ? $existing->status : 'present',
+                'import_batch_id' => $importBatchId ?? $existing?->import_batch_id,
             ]
         );
     }
@@ -69,7 +73,7 @@ class AttendanceService
     /**
      * Late minutes = minutes the check-in exceeds the shift start + grace.
      */
-    private function calculateLateMinutes(int $employeeId, Carbon $checkIn): int
+    public function calculateLateMinutes(int $employeeId, Carbon $checkIn): int
     {
         $employee = Employee::with('shift')->find($employeeId);
         $shift = $employee?->shift;

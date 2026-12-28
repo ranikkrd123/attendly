@@ -11,6 +11,9 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class HolidaysImport implements ToCollection, WithHeadingRow
 {
+    /** @param  array<string, true>  $lockedMonths  Months ('Y-m') whose payroll is locked */
+    public function __construct(private readonly array $lockedMonths = []) {}
+
     public int $imported = 0;
 
     public int $skipped = 0;
@@ -29,7 +32,7 @@ class HolidaysImport implements ToCollection, WithHeadingRow
 
             $date = $this->parseDate($rawDate);
 
-            if (! $date) {
+            if (! $date || isset($this->lockedMonths[substr($date, 0, 7)])) {
                 $this->skipped++;
 
                 continue;

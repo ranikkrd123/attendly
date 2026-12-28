@@ -2,21 +2,37 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Exports\AttendanceSheetExport;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceDaily;
 use App\Models\AttendancePunch;
 use App\Models\Employee;
 use App\Models\Holiday;
+use App\Services\AttendanceService;
+use App\Services\AuditService;
+use App\Services\DayStatusService;
+use App\Services\PeriodLockService;
+use App\Services\TeamScopeService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AttendanceSheetController extends Controller
 {
+    public function __construct(
+        private readonly DayStatusService $dayStatus,
+        private readonly AttendanceService $attendance,
+        private readonly PeriodLockService $periods,
+        private readonly TeamScopeService $team,
+        private readonly AuditService $audit,
+    ) {}
+
     public function sheet(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -26,9 +42,7 @@ class AttendanceSheetController extends Controller
             'employee_id' => ['nullable', 'exists:employees,id'],
         ]);
 
-        $employees = Employee::query()
-            ->with(['department:id,name', 'shift'])
-            ->where('status', 'active')
+        $employees = $this->visibleEmployees($request, (int) $validated['month'], (int) $validated['year'])
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->department_id))
             ->when($request->filled('employee_id'), fn ($q) => $q->where('id', $request->employee_id))
             ->orderBy('employee_code')
@@ -67,9 +81,7 @@ class AttendanceSheetController extends Controller
             'department_id' => ['nullable', 'exists:departments,id'],
         ]);
 
-        $employees = Employee::query()
-            ->with(['department:id,name', 'shift'])
-            ->where('status', 'active')
+        $employees = $this->visibleEmployees($request, (int) $validated['month'], (int) $validated['year'])
             ->when($request->filled('department_id'), fn ($q) => $q->where('department_id', $request->department_id))
             ->orderBy('employee_code')
             ->get();
@@ -80,8 +92,10 @@ class AttendanceSheetController extends Controller
         return Excel::download(new AttendanceSheetExport($grid), $filename);
     }
 
-    public function dailyDetail(AttendanceDaily $daily): JsonResponse
+    public function dailyDetail(Request $request, AttendanceDaily $daily): JsonResponse
     {
+        $this->team->assertCanSee($request->user(), $daily->employee_id);
+
         $daily->load('employee:id,employee_code,first_name,last_name');
 
         $punches = AttendancePunch::where('employee_id', $daily->employee_id)
@@ -105,21 +119,33 @@ class AttendanceSheetController extends Controller
         ]);
 
         $date = $daily->attendance_date->format('Y-m-d');
-        $checkIn = $validated['check_in'] ? Carbon::parse("{$date} {$validated['check_in']}") : null;
-        $checkOut = $validated['check_out'] ? Carbon::parse("{$date} {$validated['check_out']}") : null;
+        $checkIn = isset($validated['check_in']) ? Carbon::parse("{$date} {$validated['check_in']}") : null;
+        $checkOut = isset($validated['check_out']) ? Carbon::parse("{$date} {$validated['check_out']}") : null;
 
-        $workMinutes = ($checkIn && $checkOut) ? $checkIn->diffInMinutes($checkOut) : null;
+        if ($checkIn && $checkOut && $checkOut->lte($checkIn)) {
+            throw ValidationException::withMessages(['check_out' => ['Check-out must be after check-in.']]);
+        }
 
-        $daily->update([
-            'check_in' => $checkIn,
-            'check_out' => $checkOut,
-            'total_work_minutes' => $workMinutes,
-            'missing_checkout' => $checkIn && ! $checkOut,
-            'status' => $validated['status'],
-            'remarks' => $validated['remarks'] ?? null,
-            'is_corrected' => true,
-            'corrected_by' => $request->user()->id,
-        ]);
+        DB::transaction(function () use ($daily, $date, $checkIn, $checkOut, $validated, $request) {
+            $this->periods->assertOpen([$date]);
+
+            $daily = AttendanceDaily::lockForUpdate()->findOrFail($daily->id);
+            $before = $daily->attributesToArray();
+
+            $daily->update([
+                'check_in' => $checkIn,
+                'check_out' => $checkOut,
+                'total_work_minutes' => ($checkIn && $checkOut) ? (int) $checkIn->diffInMinutes($checkOut) : null,
+                'late_minutes' => $checkIn ? $this->attendance->calculateLateMinutes($daily->employee_id, $checkIn) : 0,
+                'missing_checkout' => $checkIn && ! $checkOut,
+                'status' => $validated['status'],
+                'remarks' => $validated['remarks'] ?? null,
+                'is_corrected' => true,
+                'corrected_by' => $request->user()->id,
+            ]);
+
+            $this->audit->logChanges('attendance.corrected', $daily, $before, $validated['remarks'] ?? null);
+        });
 
         return response()->json([
             'message' => 'Attendance updated successfully.',
@@ -137,15 +163,36 @@ class AttendanceSheetController extends Controller
             'date' => ['required', 'date'],
         ]);
 
-        $daily = AttendanceDaily::firstOrCreate(
-            [
-                'employee_id' => $validated['employee_id'],
-                'attendance_date' => $validated['date'],
-            ],
-            ['status' => 'absent', 'punch_count' => 0]
-        );
+        $date = Carbon::parse($validated['date'])->startOfDay();
+        abort_if($date->gt(BusinessTime::today()), 422, 'Attendance cannot be corrected for a future date.');
 
-        return $this->dailyDetail($daily);
+        $daily = DB::transaction(function () use ($validated, $date) {
+            $this->periods->assertOpen([$date]);
+
+            // Start from what the day already counts as. Opening a weekly off or holiday
+            // used to store it as absent, which cost the employee a day's pay.
+            $employee = Employee::with('shift')->findOrFail($validated['employee_id']);
+            $status = $this->dayStatus->resolve(null, $date, $employee, Holiday::where('date', $date->format('Y-m-d'))->exists());
+            abort_if($status === 'not_employed', 422, 'The employee was not employed on this date.');
+
+            return AttendanceDaily::firstOrCreate(
+                ['employee_id' => $employee->id, 'attendance_date' => $date->format('Y-m-d')],
+                ['status' => in_array($status, ['holiday', 'weekly_off'], true) ? $status : 'absent', 'punch_count' => 0],
+            );
+        });
+
+        return $this->dailyDetail($request, $daily);
+    }
+
+    private function visibleEmployees(Request $request, int $month, int $year)
+    {
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $ids = $this->team->employeeIds($request->user());
+
+        return Employee::query()
+            ->with(['department:id,name', 'shift'])
+            ->employedDuring($start, $start->copy()->endOfMonth())
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids));
     }
 
     /**
@@ -157,21 +204,22 @@ class AttendanceSheetController extends Controller
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth();
         $daysInMonth = $start->daysInMonth;
-        $today = Carbon::today();
 
         $employeeIds = $employees->pluck('id');
 
         $dailyRecords = AttendanceDaily::whereIn('employee_id', $employeeIds)
-            ->whereBetween('attendance_date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->where('attendance_date', '>=', $start->format('Y-m-d'))
+            ->where('attendance_date', '<=', $end->format('Y-m-d'))
             ->get()
             ->groupBy(fn ($r) => $r->employee_id.'_'.$r->attendance_date->format('Y-m-d'));
 
-        $holidays = Holiday::whereBetween('date', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+        $holidays = Holiday::where('date', '>=', $start->format('Y-m-d'))
+            ->where('date', '<=', $end->format('Y-m-d'))
             ->get()
             ->keyBy(fn ($h) => $h->date->format('Y-m-d'));
 
         $rows = $employees->map(function (Employee $employee) use (
-            $daysInMonth, $year, $month, $dailyRecords, $holidays, $today
+            $daysInMonth, $year, $month, $dailyRecords, $holidays
         ) {
             $days = [];
             $summary = ['present' => 0, 'absent' => 0, 'leave' => 0, 'half_day' => 0, 'holiday' => 0, 'weekly_off' => 0, 'wfh' => 0, 'late' => 0];
@@ -181,8 +229,15 @@ class AttendanceSheetController extends Controller
                 $key = $employee->id.'_'.$date->format('Y-m-d');
                 $daily = $dailyRecords->get($key)?->first();
 
-                if ($daily) {
-                    $status = $daily->status;
+                $holiday = $holidays->get($date->format('Y-m-d'));
+                $status = $this->dayStatus->resolve($daily?->status, $date, $employee, $holiday !== null);
+                $days[$d] = ['status' => $status];
+
+                if ($status === 'holiday' && ! $daily) {
+                    $days[$d]['holiday_name'] = $holiday->name;
+                }
+
+                if ($daily && $status !== 'not_employed') {
                     $days[$d] = [
                         'daily_id' => $daily->id,
                         'status' => $status,
@@ -195,22 +250,6 @@ class AttendanceSheetController extends Controller
                     if ($daily->late_minutes > 0) {
                         $summary['late']++;
                     }
-                } elseif ($holidays->has($date->format('Y-m-d'))) {
-                    $status = 'holiday';
-                    $days[$d] = ['status' => 'holiday', 'holiday_name' => $holidays->get($date->format('Y-m-d'))->name];
-                } elseif ($date->isWeekend() && $employee->shift?->weekend_off) {
-                    $status = 'weekly_off';
-                    $days[$d] = ['status' => 'weekly_off'];
-                } elseif ($date->lt($today)) {
-                    $status = 'absent';
-                    $days[$d] = ['status' => 'absent'];
-                } elseif ($date->isSameDay($today)) {
-                    // Today with no punch yet is pending, not absent.
-                    $status = 'pending';
-                    $days[$d] = ['status' => 'pending'];
-                } else {
-                    $status = null;
-                    $days[$d] = ['status' => null];
                 }
 
                 if ($status && isset($summary[$status])) {
@@ -233,6 +272,7 @@ class AttendanceSheetController extends Controller
             'month' => $month,
             'year' => $year,
             'days_in_month' => $daysInMonth,
+            'is_locked' => $this->periods->isLocked($month, $year),
             'employees' => $rows->values(),
         ];
     }

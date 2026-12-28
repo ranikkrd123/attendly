@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\EmployeeDocument;
+use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +14,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
+    public function __construct(private readonly AuditService $audit) {}
+
     /** @return array<string, string> */
     private function categories(): array
     {
@@ -47,8 +51,8 @@ class DocumentController extends Controller
 
     public function stats(): JsonResponse
     {
-        $today = now()->toDateString();
-        $soon = now()->addDays(30)->toDateString();
+        $today = BusinessTime::todayString();
+        $soon = BusinessTime::today()->addDays(30)->toDateString();
 
         return response()->json([
             'total' => EmployeeDocument::count(),
@@ -94,13 +98,13 @@ class DocumentController extends Controller
         $query->when($request->filled('category'), fn ($q) => $q->where('category', $request->category));
 
         if ($request->boolean('expiring_soon')) {
-            $today = now()->toDateString();
-            $soon = now()->addDays(30)->toDateString();
+            $today = BusinessTime::todayString();
+            $soon = BusinessTime::today()->addDays(30)->toDateString();
             $query->whereNotNull('expiry_date')->whereBetween('expiry_date', [$today, $soon]);
         }
 
         if ($request->boolean('expired')) {
-            $query->whereNotNull('expiry_date')->where('expiry_date', '<', now()->toDateString());
+            $query->whereNotNull('expiry_date')->where('expiry_date', '<', BusinessTime::todayString());
         }
 
         if ($request->filled('search')) {
@@ -157,6 +161,7 @@ class DocumentController extends Controller
             'size' => $file->getSize(),
             'uploaded_by' => $request->user()->id,
         ]);
+        $this->audit->log('document.uploaded', $document, null, $document->only(['title', 'category', 'visible_to_employee']));
 
         $document->load(['employee:id,employee_code,first_name,last_name', 'uploader:id,name']);
 
@@ -179,7 +184,9 @@ class DocumentController extends Controller
             $validated['size'] = $file->getSize();
         }
 
+        $before = $document->attributesToArray();
         $document->update(collect($validated)->except('file')->toArray());
+        $this->audit->logChanges('document.updated', $document, $before);
         $document->load(['employee:id,employee_code,first_name,last_name', 'uploader:id,name']);
 
         return response()->json([
@@ -190,6 +197,7 @@ class DocumentController extends Controller
 
     public function destroy(EmployeeDocument $document): JsonResponse
     {
+        $this->audit->log('document.deleted', $document, $document->only(['title', 'category', 'original_name']));
         Storage::disk('local')->delete($document->stored_path);
         $document->delete();
 
@@ -205,6 +213,8 @@ class DocumentController extends Controller
         if (! Storage::disk('local')->exists($document->stored_path)) {
             return response()->json(['message' => 'File not found.'], 404);
         }
+
+        $this->audit->log('document.downloaded', $document);
 
         return Storage::disk('local')->download(
             $document->stored_path,
@@ -237,7 +247,7 @@ class DocumentController extends Controller
 
     private function canAccess(Request $request, EmployeeDocument $document): bool
     {
-        if ($request->user()->isAdmin()) {
+        if ($request->user()->isAdmin() && $request->user()->hasPermission('documents.view')) {
             return true;
         }
 

@@ -21,6 +21,7 @@ class Payslip extends Model
         'weekly_off_days',
         'holiday_days',
         'absent_days',
+        'not_employed_days',
         'gross_earnings',
         'regular_gross',
         'bonus_total',
@@ -29,6 +30,7 @@ class Payslip extends Model
         'other_deductions',
         'per_day_rate',
         'lop_amount',
+        'not_employed_amount',
         'net_pay',
         'earnings',
         'deductions',
@@ -48,6 +50,7 @@ class Payslip extends Model
             'weekly_off_days' => 'integer',
             'holiday_days' => 'integer',
             'absent_days' => 'decimal:1',
+            'not_employed_days' => 'decimal:1',
             'gross_earnings' => 'decimal:2',
             'regular_gross' => 'decimal:2',
             'bonus_total' => 'decimal:2',
@@ -56,10 +59,23 @@ class Payslip extends Model
             'other_deductions' => 'decimal:2',
             'per_day_rate' => 'decimal:2',
             'lop_amount' => 'decimal:2',
+            'not_employed_amount' => 'decimal:2',
             'net_pay' => 'decimal:2',
             'earnings' => 'array',
             'deductions' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $refuse = function (Payslip $payslip) {
+            if (PayrollRun::whereKey($payslip->payroll_run_id)->value('status') === 'locked') {
+                throw new \LogicException('Payslips in a locked payroll cannot be changed.');
+            }
+        };
+
+        static::saving($refuse);
+        static::deleting($refuse);
     }
 
     public function payrollRun(): BelongsTo

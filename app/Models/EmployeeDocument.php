@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\BusinessTime;
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -24,7 +26,7 @@ class EmployeeDocument extends Model
     protected function casts(): array
     {
         return [
-            'expiry_date' => 'date',
+            'expiry_date' => DateOnly::class,
             'visible_to_employee' => 'boolean',
             'size' => 'integer',
         ];
@@ -42,7 +44,7 @@ class EmployeeDocument extends Model
 
     public function isExpired(): bool
     {
-        return $this->expiry_date && $this->expiry_date->lt(now()->startOfDay());
+        return $this->expiry_date && $this->expiry_date->lt(BusinessTime::today());
     }
 
     public function isExpiringSoon(int $days = 30): bool
@@ -51,7 +53,7 @@ class EmployeeDocument extends Model
             return false;
         }
 
-        return $this->expiry_date->lte(now()->addDays($days)->startOfDay());
+        return $this->expiry_date->lte(BusinessTime::today()->addDays($days)->startOfDay());
     }
 
     public function humanSize(): string
