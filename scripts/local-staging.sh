@@ -126,8 +126,7 @@ start() {
     sed -i "s#^APP_URL=.*#APP_URL=https://$ip:$PORT#" "$S/app/.env"
     start_db
     # Threaded Apache can lose .env values when requests overlap, so read them once here.
-    # Preparing the page templates here also stops the first visitors from colliding over them.
-    (cd "$S/app" && php artisan config:cache --quiet && php artisan view:cache --quiet)
+    (cd "$S/app" && php artisan config:cache --quiet)
     cat > "$S/httpd.conf" <<CONF
 ServerRoot "C:/xampp/apache"
 $listen
@@ -179,6 +178,10 @@ CONF
     "$X/apache/bin/httpd.exe" -t -f "$W/httpd.conf"
     "$X/apache/bin/httpd.exe" -f "$W/httpd.conf" > "$S/logs/web-start.log" 2>&1 &
     for _ in $(seq 20); do [ -f "$S/httpd.pid" ] && break; sleep 0.5; done
+    # Make the first visits here, one by one. On Windows, visitors who arrive together
+    # while a page template is first prepared can get an error page.
+    curl -sk --retry 5 --retry-connrefused -o /dev/null "https://127.0.0.1:$PORT/login" || die "Staging does not answer. See $S/logs."
+    curl -sk -o /dev/null "https://127.0.0.1:$PORT/storage/none"
     echo "Open https://$ip:$PORT"
 }
 
