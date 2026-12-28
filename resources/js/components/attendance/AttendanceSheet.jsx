@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
+import DemoDaysNotice from './DemoDaysNotice';
 import api from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { todayString } from '../../utils/dates';
@@ -132,6 +133,8 @@ export default function AttendanceSheet() {
             {sheet?.is_locked && (
                 <Alert variant="info">Payroll for this month is locked, so attendance cannot be changed.</Alert>
             )}
+
+            <DemoDaysNotice count={sheet?.demo_days_excluded} />
 
             <div className="attendance-legend mb-3">
                 {Object.entries(STATUS_META).map(([key, meta]) => (

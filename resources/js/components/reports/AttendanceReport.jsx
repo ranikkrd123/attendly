@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Card, Col, Form, Row, Spinner, Table } from 'react-bootstrap';
+import DemoDaysNotice from '../attendance/DemoDaysNotice';
 import {
     Bar,
     BarChart,
@@ -132,6 +133,7 @@ export default function AttendanceReport({ departments }) {
             </ReportToolbar>
 
             {error && <Alert variant="danger">{error}</Alert>}
+            <DemoDaysNotice count={data?.demo_days_excluded} />
 
             {loading || !data ? (
                 <div className="text-center py-5"><Spinner animation="border" /></div>

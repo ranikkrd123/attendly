@@ -13,6 +13,10 @@
 
 <div class="meta">Generated on {{ $generatedAt }}@if($departmentLabel) · {{ $departmentLabel }}@endif</div>
 
+@if ($demoDays > 0)
+    <div class="meta"><strong>{{ $demoDays }} demonstration attendance day(s) are left out. They show as absent unless real attendance exists.</strong></div>
+@endif
+
 <table class="summary">
     <tr>
         <td><div class="label">Employees</div><div class="value">{{ $summary['employees'] }}</div></td>

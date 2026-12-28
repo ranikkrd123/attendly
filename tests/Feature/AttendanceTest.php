@@ -9,8 +9,11 @@ use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\Payslip;
 use App\Models\User;
+use App\Services\AttendanceService;
+use App\Services\PayrollService;
 use App\Support\BusinessTime;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\HrmsTestCase;
 
@@ -153,5 +156,123 @@ class AttendanceTest extends HrmsTestCase
 
         $this->assertSame(['not_employed', 'absent', 'pending', null], [$days['7']['status'], $days['8']['status'], $days['15']['status'], $days['16']['status']]);
         $this->get('/api/attendance/export?month=7&year=2026')->assertOk();
+    }
+
+    private function demoPunch(string ...$times): void
+    {
+        foreach ($times as $time) {
+            AttendancePunch::create(['employee_id' => $this->e->id, 'machine_user_id' => '101', 'punch_datetime' => $time, 'source' => 'seed']);
+        }
+    }
+
+    private function rebuild(string ...$dates): void
+    {
+        foreach ($dates as $date) {
+            app(AttendanceService::class)->rebuildDaily($this->e->id, $date);
+        }
+    }
+
+    /** Everything stored about attendance, without the time a row was last touched. */
+    private function stored(string $table): string
+    {
+        return DB::table($table)->orderBy('id')->get()->map(fn ($r) => collect((array) $r)->except('updated_at'))->toJson();
+    }
+
+    public function test_demo_punches_stop_counting_everywhere_and_can_be_restored_exactly(): void
+    {
+        $this->salary($this->e);
+        // 1 July demo only. 2 July both. 3 July real. 6 July demo only, corrected by HR.
+        $this->demoPunch('2026-07-01 10:30:00', '2026-07-01 18:30:00', '2026-07-02 08:00:00', '2026-07-06 10:30:00');
+        $this->punch($this->e, '2026-07-02 11:30:00', '2026-07-02 18:30:00', '2026-07-03 10:30:00', '2026-07-03 18:30:00');
+        $this->rebuild('2026-07-01', '2026-07-02', '2026-07-03', '2026-07-06');
+        $this->correct('2026-07-06', ['status' => 'wfh', 'check_in' => '10:00', 'check_out' => '18:00'])->assertOk();
+        $lop = fn () => app(PayrollService::class)->buildPayslipData($this->e->fresh(), 7, 2026)['lop_days'];
+        $report = fn () => $this->as($this->hr)->getJson('/api/reports/attendance?month=7&year=2026')->assertOk()->json();
+        $sheet = fn () => $this->as($this->hr)->getJson('/api/attendance/sheet?month=7&year=2026')->assertOk()->json('employees.0.days');
+        $daily = $this->stored('attendance_daily');
+        $punches = DB::table('attendance_punches')->orderBy('id')->get()->toJson();
+        $before = ['lop' => $lop(), 'present' => $report()['summary']['total_present']];
+
+        $this->artisan('hrms:demo-attendance exclude')->assertFailed(); // no reason given
+        $this->artisan('hrms:demo-attendance exclude --reason="Owner approved"')->assertSuccessful();
+        $this->artisan('hrms:demo-attendance exclude --reason="Again"')->assertSuccessful();
+
+        $days = $sheet();
+        $this->assertSame('absent', $days[1]['status']);
+        $this->assertSame(['present', '11:30'], [$days[2]['status'], $days[2]['check_in']]); // only the real punches
+        $this->assertSame(['present', '10:30'], [$days[3]['status'], $days[3]['check_in']]);
+        $this->assertSame('wfh', $days[6]['status']); // HR's decision stands
+        $this->assertEquals($before['lop'] + 1, $lop());
+        $this->assertEquals($before['present'] - 1, $report()['summary']['total_present']);
+        $this->assertSame(1, $report()['demo_days_excluded']);
+        $this->as($this->hr)->get('/api/reports/attendance/pdf?month=7&year=2026')->assertOk();
+        $this->assertSame($punches, DB::table('attendance_punches')->orderBy('id')->get()->toJson());
+
+        $this->artisan('hrms:demo-attendance restore --reason="Undo"')->assertSuccessful();
+        $this->assertSame($daily, $this->stored('attendance_daily'));
+        $this->assertEquals($before['lop'], $lop());
+        $this->assertSame(['attendance.demo_excluded', 'attendance.demo_restored'], AuditLog::where('action', 'like', 'attendance.demo%')->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_real_attendance_from_any_source_still_counts_on_a_demo_day(): void
+    {
+        $this->demoPunch('2026-07-01 10:30:00', '2026-07-02 10:30:00');
+        $this->rebuild('2026-07-01', '2026-07-02');
+        $this->artisan('hrms:demo-attendance exclude --reason="Owner approved"')->assertSuccessful();
+        $this->assertNull($this->day($this->e, '2026-07-01'));
+
+        // A machine import with the very same second as a demo punch is not a duplicate.
+        [, $reply] = $this->import(['2026-07-01 10:30:00', '2026-07-01 18:30:00']);
+        $reply->assertOk()->assertJsonPath('summary.imported', 2)->assertJsonPath('summary.duplicates', 0);
+        $this->assertSame(['present', 2, false], [$this->day($this->e, '2026-07-01')->status, $this->day($this->e, '2026-07-01')->punch_count, $this->day($this->e, '2026-07-01')->is_demo]);
+        [, $again] = $this->import(['2026-07-01 10:30:00', '2026-07-01 18:30:00']);
+        $again->assertJsonPath('summary.imported', 0)->assertJsonPath('summary.duplicates', 2);
+
+        // GPS punches do not exist yet, but any new source counts without extra setup.
+        AttendancePunch::create(['employee_id' => $this->e->id, 'machine_user_id' => '101', 'punch_datetime' => '2026-07-02 10:35:00', 'source' => 'gps']);
+        $this->rebuild('2026-07-02');
+        $this->assertSame('10:35', $this->day($this->e, '2026-07-02')->check_in->format('H:i'));
+    }
+
+    public function test_hr_and_leave_can_use_a_hidden_demo_day(): void
+    {
+        $this->setBalance($this->e, 5);
+        $this->demoPunch('2026-07-01 10:30:00', '2026-07-02 10:30:00', '2026-07-03 10:30:00');
+        $this->rebuild('2026-07-01', '2026-07-02', '2026-07-03');
+        AttendanceDaily::where('attendance_date', '2026-07-03')->update(['status' => 'leave', 'is_corrected' => true, 'remarks' => 'Leave: Casual Leave']); // as earlier versions stored it
+        $this->artisan('hrms:demo-attendance exclude --reason="Owner approved"')->assertSuccessful();
+        $this->assertSame(['leave', 0], [$this->day($this->e, '2026-07-03')->status, $this->day($this->e, '2026-07-03')->punch_count]);
+
+        $this->correct('2026-07-01', ['status' => 'present', 'check_in' => '10:00', 'check_out' => '18:00'])->assertOk();
+        $this->assertSame('present', $this->day($this->e, '2026-07-01')->status);
+
+        $this->applyLeave($this->e, '2026-07-02', '2026-07-02')->assertSuccessful();
+        $leave = $this->lastLeave($this->e);
+        $this->as($this->hr)->putJson("/api/leave/requests/{$leave->id}/approve")->assertOk();
+        $day = $this->day($this->e, '2026-07-02');
+        $this->assertSame(['leave', 0, null], [$day->status, $day->punch_count, $day->check_in]);
+        $this->as($this->hr)->postJson("/api/leave/requests/{$leave->id}/cancel", ['reason' => 'Changed'])->assertOk();
+        $this->assertNull($this->day($this->e, '2026-07-02')); // hidden again, not turned into attendance
+        $this->assertSame(0.0, $this->used($this->e));
+
+        $this->artisan('hrms:demo-attendance restore --reason="Undo"')->assertSuccessful();
+        $this->assertSame(['leave', 1], [$this->day($this->e, '2026-07-03')->status, $this->day($this->e, '2026-07-03')->punch_count]);
+        $this->assertSame('present', $this->day($this->e, '2026-07-02')->status);
+    }
+
+    public function test_excluding_demo_punches_leaves_locked_payroll_untouched(): void
+    {
+        $this->salary($this->e);
+        foreach (['2026-06-01', '2026-06-02'] as $date) {
+            $this->demoPunch("{$date} 10:30:00", "{$date} 18:30:00");
+            $this->rebuild($date);
+        }
+        $this->lockedPayroll(6, 2026);
+        $payroll = $this->stored('payslips').$this->stored('payroll_runs');
+
+        $this->artisan('hrms:demo-attendance exclude --reason="Owner approved"')->assertSuccessful();
+
+        $this->assertSame($payroll, $this->stored('payslips').$this->stored('payroll_runs'));
+        $this->assertNull($this->day($this->e, '2026-06-01'));
     }
 }

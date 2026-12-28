@@ -108,6 +108,7 @@ class ReportController extends Controller
             'periodLabel' => Carbon::create($v['year'], $v['month'], 1)->format('F Y'),
             'generatedAt' => BusinessTime::now()->format('d M Y, h:i A'),
             'departmentLabel' => $this->departmentLabel($deptId),
+            'demoDays' => $report['demo_days_excluded'],
             'summary' => $report['summary'],
             'rows' => $report['per_employee'],
         ]);

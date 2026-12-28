@@ -438,6 +438,10 @@ class PayrollService
                 $warnings[] = "{$name}: joining date is missing, so the full month was used.";
             }
 
+            if ($demoDays = AttendanceDaily::countDemoDays([$employee->id], $start, $start->copy()->endOfMonth())) {
+                $warnings[] = "{$name}: {$demoDays} day(s) had only demonstration punches, which do not count. Check the real attendance for those days.";
+            }
+
             if (! $employee->shift) {
                 $warnings[] = "{$name}: no shift, so weekly offs were not applied.";
             }

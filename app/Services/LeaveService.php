@@ -31,7 +31,7 @@ class LeaveService
     /** Attendance fields an approval may change and a cancellation puts back. */
     private const ATTENDANCE_FIELDS = [
         'check_in', 'check_out', 'punch_count', 'total_work_minutes', 'late_minutes', 'missing_checkout',
-        'status', 'is_corrected', 'corrected_by', 'import_batch_id', 'remarks',
+        'status', 'is_corrected', 'corrected_by', 'import_batch_id', 'remarks', 'is_demo',
     ];
 
     public function __construct(
@@ -285,6 +285,7 @@ class LeaveService
             'corrected_by' => null,
             'leave_request_id' => $leave->id,
             'remarks' => 'Leave: '.$type->name,
+            'is_demo' => false,
         ])->save();
 
         // Bring in any punches already imported for the day.
@@ -324,7 +325,7 @@ class LeaveService
 
     private function attendanceRow(int $employeeId, string $date): ?AttendanceDaily
     {
-        return AttendanceDaily::where('employee_id', $employeeId)
+        return AttendanceDaily::withDemo()->where('employee_id', $employeeId)
             ->where('attendance_date', $date)
             ->lockForUpdate()
             ->first();

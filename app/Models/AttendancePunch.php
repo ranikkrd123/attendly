@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AttendancePunch extends Model
 {
+    /** Written only by the demo seeder. Machine imports use "import". */
+    public const DEMO_SOURCE = 'seed';
+
     protected $fillable = [
         'employee_id',
         'machine_user_id',
@@ -25,6 +29,12 @@ class AttendancePunch extends Model
             // Company-local clock time, not UTC.
             'punch_datetime' => 'datetime:Y-m-d\TH:i:s',
         ];
+    }
+
+    /** Punches that count: every source except those excluded as demonstration data. */
+    public function scopeCounted(Builder $query): Builder
+    {
+        return $query->whereNotIn('source', AttendanceSourceRule::excludedSources());
     }
 
     public function employee(): BelongsTo

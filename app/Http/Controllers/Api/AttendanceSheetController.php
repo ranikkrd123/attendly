@@ -100,6 +100,7 @@ class AttendanceSheetController extends Controller
 
         $punches = AttendancePunch::where('employee_id', $daily->employee_id)
             ->whereDate('punch_datetime', $daily->attendance_date)
+            ->counted()
             ->orderBy('punch_datetime')
             ->get(['id', 'punch_datetime', 'verify_type', 'device_serial']);
 
@@ -175,9 +176,10 @@ class AttendanceSheetController extends Controller
             $status = $this->dayStatus->resolve(null, $date, $employee, Holiday::where('date', $date->format('Y-m-d'))->exists());
             abort_if($status === 'not_employed', 422, 'The employee was not employed on this date.');
 
-            return AttendanceDaily::firstOrCreate(
-                ['employee_id' => $employee->id, 'attendance_date' => $date->format('Y-m-d')],
-                ['status' => in_array($status, ['holiday', 'weekly_off'], true) ? $status : 'absent', 'punch_count' => 0],
+            return $this->attendance->openDaily(
+                $employee->id,
+                $date->format('Y-m-d'),
+                in_array($status, ['holiday', 'weekly_off'], true) ? $status : 'absent',
             );
         });
 
@@ -273,6 +275,7 @@ class AttendanceSheetController extends Controller
             'year' => $year,
             'days_in_month' => $daysInMonth,
             'is_locked' => $this->periods->isLocked($month, $year),
+            'demo_days_excluded' => AttendanceDaily::countDemoDays($employeeIds, $start, $end),
             'employees' => $rows->values(),
         ];
     }

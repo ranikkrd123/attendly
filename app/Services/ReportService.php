@@ -156,6 +156,7 @@ class ReportService
             'year' => $year,
             'department_id' => $departmentId,
             'days_in_month' => $daysInMonth,
+            'demo_days_excluded' => AttendanceDaily::countDemoDays($employees->pluck('id'), $start, $end),
             'summary' => [
                 'employees' => $employees->count(),
                 'total_present' => $totalPresent,

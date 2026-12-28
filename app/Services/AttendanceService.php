@@ -24,20 +24,28 @@ class AttendanceService
      */
     public function rebuildDaily(int $employeeId, string $date, ?int $importBatchId = null): ?AttendanceDaily
     {
-        $existing = AttendanceDaily::where('employee_id', $employeeId)
+        $existing = AttendanceDaily::withDemo()->where('employee_id', $employeeId)
             ->where('attendance_date', $date)
             ->first();
 
-        if ($existing && $existing->is_corrected) {
+        // Earlier versions flagged approved leave as corrected although nobody corrected it.
+        $oldLeaveMark = $existing && ! $existing->corrected_by && in_array($existing->status, ['leave', 'half_day'], true);
+
+        if ($existing && $existing->is_corrected && ! $oldLeaveMark) {
             return $existing;
         }
 
         $punches = AttendancePunch::where('employee_id', $employeeId)
             ->whereDate('punch_datetime', $date)
+            ->counted()
             ->orderBy('punch_datetime')
             ->get();
 
         if ($punches->isEmpty()) {
+            if ($existing) {
+                $this->setAsideDemoPunches($existing);
+            }
+
             return null;
         }
 
@@ -51,11 +59,12 @@ class AttendanceService
             $workMinutes = $checkIn->diffInMinutes($checkOut);
         }
 
-        $onLeave = $existing?->leave_request_id !== null;
+        // Leave approved by earlier versions has no request linked to the day.
+        $onLeave = $existing && ($existing->leave_request_id !== null || in_array($existing->status, ['leave', 'half_day'], true));
         $morningOff = $onLeave && ($existing->status === 'leave' || $existing->leaveRequest?->half_day_type === 'first_half');
         $lateMinutes = $morningOff ? 0 : $this->calculateLateMinutes($employeeId, $checkIn);
 
-        return AttendanceDaily::updateOrCreate(
+        return AttendanceDaily::withDemo()->updateOrCreate(
             ['employee_id' => $employeeId, 'attendance_date' => $date],
             [
                 'check_in' => $checkIn,
@@ -66,8 +75,43 @@ class AttendanceService
                 'missing_checkout' => $missingCheckout,
                 'status' => $onLeave ? $existing->status : 'present',
                 'import_batch_id' => $importBatchId ?? $existing?->import_batch_id,
+                'is_demo' => false,
             ]
         );
+    }
+
+    /** The day has no punches that count. If excluded ones built it, they must stop counting. */
+    private function setAsideDemoPunches(AttendanceDaily $daily): void
+    {
+        $onlyDemo = AttendancePunch::where('employee_id', $daily->employee_id)
+            ->whereDate('punch_datetime', $daily->attendance_date)->exists();
+
+        if (! $onlyDemo) {
+            return;
+        }
+
+        // Leave still applies, so keep the day and clear only what the punches filled in.
+        $daily->update($daily->leave_request_id !== null || in_array($daily->status, ['leave', 'half_day'], true)
+            ? ['check_in' => null, 'check_out' => null, 'punch_count' => 0, 'total_work_minutes' => null, 'late_minutes' => 0, 'missing_checkout' => false]
+            : ['is_demo' => true]);
+    }
+
+    /** The row for a day HR is about to edit. A hidden demonstration day starts again as an empty one. */
+    public function openDaily(int $employeeId, string $date, string $status): AttendanceDaily
+    {
+        $daily = AttendanceDaily::withDemo()->firstOrCreate(
+            ['employee_id' => $employeeId, 'attendance_date' => $date],
+            ['status' => $status, 'punch_count' => 0],
+        );
+
+        if ($daily->is_demo) {
+            $daily->update([
+                'status' => $status, 'check_in' => null, 'check_out' => null, 'punch_count' => 0, 'total_work_minutes' => null,
+                'late_minutes' => 0, 'missing_checkout' => false, 'is_demo' => false,
+            ]);
+        }
+
+        return $daily;
     }
 
     /**
