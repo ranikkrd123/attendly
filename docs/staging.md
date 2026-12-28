@@ -26,11 +26,11 @@ The accounts and their shared password are in `attendly-staging\accounts.txt`.
 Use a trusted private network, never public Wi-Fi. No router change is needed; do not forward port 8443.
 
 1. Find this computer's Wi-Fi address with `ipconfig`, for example 192.168.1.51.
-2. In PowerShell as administrator, allow private networks to reach the port:
+2. In PowerShell as administrator, let devices on the same network reach the port:
    ```powershell
-   New-NetFirewallRule -DisplayName "Attendly staging 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress LocalSubnet -Profile Private -Action Allow
+   New-NetFirewallRule -DisplayName "Attendly staging 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress LocalSubnet -Profile Any -Action Allow
    ```
-   Windows must treat the Wi-Fi as a Private network.
+   Only devices on the same network can use this rule. If Windows has a Block rule for "Apache HTTP Server" on this network type, that rule wins and has to be changed first.
 3. Restart staging on that address:
    ```bash
    bash scripts/local-staging.sh stop

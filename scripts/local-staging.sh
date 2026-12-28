@@ -121,6 +121,8 @@ start() {
     "$OPENSSL" x509 -in "$W/tls/site.crt" -noout -text | grep -q "IP Address:$ip" || die "Run: cert $ip"
     sed -i "s#^APP_URL=.*#APP_URL=https://$ip:$PORT#" "$S/app/.env"
     start_db
+    # Threaded Apache can lose .env values when requests overlap, so read them once here.
+    (cd "$S/app" && php artisan config:cache --quiet)
     cat > "$S/httpd.conf" <<CONF
 ServerRoot "C:/xampp/apache"
 $listen
