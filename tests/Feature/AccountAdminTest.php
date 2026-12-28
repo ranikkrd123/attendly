@@ -10,6 +10,7 @@ use App\Models\User;
 use Database\Seeders\AdminSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Tests\HrmsTestCase;
 
 /** Roles, privilege escalation, and the employee account life cycle. */
@@ -97,20 +98,50 @@ class AccountAdminTest extends HrmsTestCase
         $this->assertStringNotContainsString('Welcome-2026-x', AuditLog::all()->toJson());
     }
 
-    public function test_old_default_passwords_can_be_found_and_disabled(): void
+    public function test_weak_accounts_must_reset_by_email_before_signing_in_again(): void
     {
-        $old = $this->employee()->user;
-        $old->forceFill(['password' => Hash::make('password123')])->save();
-        $old->createToken('t');
-        $other = $this->user('hr');
+        $weak = $this->user('employee', 'person@company.in');
+        $weak->forceFill(['password' => Hash::make('password123')])->save();
+        $stuck = $this->user('employee', 'person@example.com');
+        $stuck->forceFill(['password' => Hash::make('password123')])->save();
+        $strong = $this->user('hr', 'hr@company.in');
+        $token = $weak->createToken('t')->plainTextToken;
+        $strong->createToken('t');
+        $login = fn ($password) => $this->postJson('/api/auth/login', ['email' => $weak->email, 'password' => $password]);
 
+        // Listing changes nothing, and without real email nobody is locked out.
         $this->artisan('hrms:default-passwords')->assertSuccessful();
-        $this->assertTrue(Hash::check('password123', $old->fresh()->password));
+        config(['mail.default' => 'log']);
+        $this->artisan('hrms:default-passwords --require-reset')->assertFailed();
+        $this->assertFalse($weak->fresh()->mustResetPassword());
 
-        $this->artisan('hrms:default-passwords --disable')->assertSuccessful();
-        $this->assertFalse(Hash::check('password123', $old->fresh()->password));
-        $this->assertSame(0, $old->tokens()->count());
-        $this->assertTrue(Hash::check(self::PASSWORD, $other->fresh()->password));
+        // An address that cannot receive the link is skipped and reported.
+        config(['mail.default' => 'smtp']);
+        $this->artisan('hrms:default-passwords --require-reset')->expectsOutputToContain("user {$stuck->id}")->assertFailed();
+        $this->assertFalse($stuck->fresh()->mustResetPassword());
+        $this->assertFalse($strong->fresh()->mustResetPassword());
+        $this->assertSame(1, $strong->tokens()->count());
+
+        // The password is not silently replaced, but it no longer works anywhere.
+        $this->assertTrue(Hash::check('password123', $weak->fresh()->password));
+        $this->assertSame(0, $weak->tokens()->count());
+        $this->withToken($token)->getJson('/api/auth/user')->assertUnauthorized();
+        $login('password123')->assertUnprocessable()->assertJsonFragment(['message' => 'For security, this account needs a new password. Use "Forgot password" to get a reset link by email.']);
+        $login('Wrong-Guess-99')->assertJsonFragment(['message' => 'The provided credentials are incorrect.']);
+        $this->as($weak)->getJson('/api/leave/requests')->assertUnauthorized();
+
+        // Running it again adds nothing.
+        $this->artisan("hrms:default-passwords --require-reset --user={$weak->id}")->assertSuccessful();
+        $this->assertSame(1, AuditLog::where('action', 'auth.password_reset_required')->count());
+
+        $this->app['auth']->forgetGuards();
+        $reset = ['email' => $weak->email, 'token' => Password::createToken($weak), 'password' => 'Fresh-Start-2468', 'password_confirmation' => 'Fresh-Start-2468'];
+        $this->postJson('/api/auth/reset-password', [...$reset, 'password' => 'password123', 'password_confirmation' => 'password123'])->assertUnprocessable();
+        $this->assertTrue($weak->fresh()->mustResetPassword());
+        $this->postJson('/api/auth/reset-password', $reset)->assertOk();
+        $this->assertFalse($weak->fresh()->mustResetPassword());
+        $login('Fresh-Start-2468')->assertOk();
+        $this->assertStringNotContainsString('password123', AuditLog::all()->toJson());
     }
 
     public function test_the_admin_seeder_refuses_a_weak_password(): void

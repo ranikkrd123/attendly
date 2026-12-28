@@ -24,6 +24,13 @@ class AccountAccessService
         }
     }
 
+    /** Keeps the stored password but stops it working until a password reset. */
+    public function requirePasswordReset(User $user): void
+    {
+        $user->forceFill(['password_reset_required_at' => now()])->save();
+        $this->revokeAll($user);
+    }
+
     public function deactivate(User $user): void
     {
         $user->forceFill(['is_active' => false, 'deactivated_at' => now()])->save();

@@ -47,6 +47,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'deactivated_at' => 'datetime',
+            'password_reset_required_at' => 'datetime',
         ];
     }
 
@@ -109,6 +110,12 @@ class User extends Authenticatable
         $employee = $this->employee()->first(['id', 'user_id', 'status']);
 
         return ! $employee || $employee->status === 'active';
+    }
+
+    /** The current password is refused until the person sets a new one from an emailed link. */
+    public function mustResetPassword(): bool
+    {
+        return $this->password_reset_required_at !== null;
     }
 
     /** A missing or disabled role gives no permissions. */

@@ -186,6 +186,30 @@ class AuthTest extends HrmsTestCase
         $this->postJson('/api/auth/forgot-password', ['email' => $this->employee()->email])->assertOk();
     }
 
+    public function test_a_reset_link_is_never_written_to_the_log(): void
+    {
+        $user = $this->employee()->user;
+        \Illuminate\Support\Facades\Log::spy();
+
+        foreach (['log', 'failover'] as $mailer) { // failover falls back to the log mailer
+            config(['mail.default' => $mailer]);
+            $this->postJson('/api/auth/forgot-password', ['email' => $user->email])->assertOk();
+        }
+
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->atLeast()->twice()
+            ->with('Password reset email not sent: MAIL_MAILER writes to the log.', ['user_id' => $user->id]);
+    }
+
+    public function test_a_reset_link_expires_after_an_hour(): void
+    {
+        $user = $this->employee()->user;
+        $reset = ['email' => $user->email, 'token' => Password::createToken($user), 'password' => 'Fresh-Start-2468', 'password_confirmation' => 'Fresh-Start-2468'];
+        $this->travel(61)->minutes();
+        $this->postJson('/api/auth/reset-password', $reset)->assertUnprocessable();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check(self::PASSWORD, $user->fresh()->password));
+    }
+
     public function test_password_reset_works_once_and_ends_all_access(): void
     {
         $user = $this->employee()->user;

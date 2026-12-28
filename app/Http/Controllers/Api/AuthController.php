@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AccountAccessService;
 use App\Services\AuditService;
+use App\Support\MailTransport;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,13 @@ class AuthController extends Controller
             $this->audit->log('auth.login_blocked', $user, reason: 'Inactive account', actor: $user);
 
             throw ValidationException::withMessages(['email' => ['This account is inactive. Contact HR.']]);
+        }
+
+        // Only someone who knows the current password reaches this, so it reveals nothing new.
+        if ($user->mustResetPassword()) {
+            $this->audit->log('auth.login_blocked', $user, reason: 'Password reset required', actor: $user);
+
+            throw ValidationException::withMessages(['email' => ['For security, this account needs a new password. Use "Forgot password" to get a reset link by email.']]);
         }
 
         RateLimiter::clear($this->throttleKey($request));
@@ -153,6 +161,13 @@ class AuthController extends Controller
                 return;
             }
 
+            // The "log" mailer would write the working reset link into the log file.
+            if (MailTransport::writesToLog()) {
+                Log::warning('Password reset email not sent: MAIL_MAILER writes to the log.', ['user_id' => $user->id]);
+
+                return;
+            }
+
             try {
                 Password::sendResetLink(['email' => $user->email]);
             } catch (\Throwable $e) {
@@ -176,7 +191,7 @@ class AuthController extends Controller
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
-                $user->forceFill(['password' => Hash::make($password)])->save();
+                $user->forceFill(['password' => Hash::make($password), 'password_reset_required_at' => null])->save();
                 $this->access->revokeAll($user);
                 $this->audit->log('auth.password_reset', $user, actor: $user);
 
