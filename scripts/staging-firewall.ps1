@@ -1,12 +1,12 @@
 # Windows Firewall rules for phone tests on the staging copy. See docs/staging.md.
-#   on      (administrator) close XAMPP to the network, and open port 8443 to this Wi-Fi only
+#   on      (administrator) close XAMPP and port 5000 to the network, and open port 8443 to this Wi-Fi only
 #   off     (administrator) remove these rules again
 #   check   say whether the isolation is in place; exit code 0 means yes
 # It only adds its own rules and never edits existing ones. In Windows a Block rule beats any Allow rule.
 param([Parameter(Mandatory)][ValidateSet('on', 'off', 'check')][string]$Action, [string]$Address)
 $ErrorActionPreference = 'Stop'
 $group = 'Attendly staging'
-$mainPorts = '80', '443', '3306', '8000'
+$mainPorts = '80', '443', '3306', '5000', '8000'
 
 function Get-Network([string]$ip) {
     $found = Get-NetIPAddress -AddressFamily IPv4 -IPAddress $ip -ErrorAction SilentlyContinue

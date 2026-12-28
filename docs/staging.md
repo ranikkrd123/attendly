@@ -30,7 +30,7 @@ Use a trusted private network, never public Wi-Fi. No router change is needed; d
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 on -Address 192.168.1.51
    ```
-   It adds three rules of its own and edits no existing rule. While they are in place, no other device can open anything on ports 80, 443, 3306 and 8000 of this computer. `start` refuses a Wi-Fi address until these rules are in place.
+   It adds three rules of its own and edits no existing rule. While they are in place, no other device can open anything on ports 80, 443, 3306, 5000 and 8000 of this computer. `start` refuses a Wi-Fi address until these rules are in place.
 3. Restart staging on that address:
    ```bash
    bash scripts/local-staging.sh stop
