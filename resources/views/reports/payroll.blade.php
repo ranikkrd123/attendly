@@ -47,6 +47,7 @@
         <tr>
             <th>Code</th><th>Name</th><th>Department</th>
             <th class="text-end">Gross</th><th class="text-end">LOP</th>
+            <th class="text-end">Not Employed</th>
             <th class="text-end">Deductions</th><th class="text-end">Net Pay</th>
         </tr>
     </thead>
@@ -58,6 +59,7 @@
             <td>{{ $r['department'] }}</td>
             <td class="text-end">{{ $rupees($r['gross']) }}</td>
             <td class="text-end">{{ $r['lop'] > 0 ? $rupees($r['lop']) : '—' }}</td>
+            <td class="text-end">{{ $r['not_employed'] > 0 ? $rupees($r['not_employed']) : '—' }}</td>
             <td class="text-end">{{ $rupees($r['deductions']) }}</td>
             <td class="text-end">{{ $rupees($r['net']) }}</td>
         </tr>

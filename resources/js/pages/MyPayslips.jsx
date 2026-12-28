@@ -77,7 +77,7 @@ export default function MyPayslips() {
                                         <td className="fw-medium">{MONTHS[p.month - 1]} {p.year}</td>
                                         <td className="text-end">{formatINR(p.gross_earnings)}</td>
                                         <td className="text-end">
-                                            {formatINR(Number(p.fixed_deductions) + Number(p.lop_amount))}
+                                            {formatINR(Number(p.fixed_deductions) + Number(p.lop_amount) + Number(p.not_employed_amount || 0))}
                                         </td>
                                         <td className="text-end fw-semibold">{formatINR(p.net_pay)}</td>
                                         <td className="text-end">

@@ -87,10 +87,10 @@ class ReportController extends Controller
         $v = $this->validateMonth($request);
         $report = $this->reports->payrollReport($v['month'], $v['year']);
 
-        $headings = ['Code', 'Name', 'Department', 'Gross', 'LOP', 'Deductions', 'Net Pay'];
+        $headings = ['Code', 'Name', 'Department', 'Gross', 'LOP', 'Not Employed', 'Deductions', 'Net Pay'];
         $rows = array_map(fn ($r) => [
             $r['employee_code'], $r['name'], $r['department'],
-            $r['gross'], $r['lop'], $r['deductions'], $r['net'],
+            $r['gross'], $r['lop'], $r['not_employed'], $r['deductions'], $r['net'],
         ], $report['per_employee']);
 
         return $this->downloadExcel($headings, $rows, 'Payroll', "payroll-report-{$v['year']}-".$this->pad($v['month']));

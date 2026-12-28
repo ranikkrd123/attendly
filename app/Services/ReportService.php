@@ -280,23 +280,29 @@ class ReportService
         $perEmployee = [];
         $totals = [
             'lop' => 0.0,
+            'not_employed' => 0.0,
             'fixed' => 0.0,
             'statutory' => 0.0,
             'other' => 0.0,
         ];
 
         foreach ($payslips as $p) {
+            // fixed_deductions is already the total of structure, statutory and one-off
+            // deductions. statutory_total and other_deductions are parts of it.
+            $deductions = (float) $p->fixed_deductions;
+            $notEmployed = (float) $p->not_employed_amount;
             $dept = $p->employee?->department?->name ?? 'Unassigned';
             if (! isset($byDept[$dept])) {
                 $byDept[$dept] = ['department' => $dept, 'headcount' => 0, 'gross' => 0.0, 'deductions' => 0.0, 'net' => 0.0];
             }
             $byDept[$dept]['headcount']++;
             $byDept[$dept]['gross'] += (float) $p->gross_earnings;
-            $byDept[$dept]['deductions'] += (float) $p->fixed_deductions + (float) $p->lop_amount + (float) $p->statutory_total + (float) $p->other_deductions;
+            $byDept[$dept]['deductions'] += $deductions + (float) $p->lop_amount + $notEmployed;
             $byDept[$dept]['net'] += (float) $p->net_pay;
 
             $totals['lop'] += (float) $p->lop_amount;
-            $totals['fixed'] += (float) $p->fixed_deductions;
+            $totals['not_employed'] += $notEmployed;
+            $totals['fixed'] += $deductions - (float) $p->statutory_total - (float) $p->other_deductions;
             $totals['statutory'] += (float) $p->statutory_total;
             $totals['other'] += (float) $p->other_deductions;
 
@@ -306,17 +312,19 @@ class ReportService
                 'department' => $dept,
                 'gross' => (float) $p->gross_earnings,
                 'lop' => (float) $p->lop_amount,
-                'deductions' => (float) $p->fixed_deductions + (float) $p->statutory_total + (float) $p->other_deductions,
+                'not_employed' => $notEmployed,
+                'deductions' => $deductions,
                 'net' => (float) $p->net_pay,
             ];
         }
 
         $deductionBreakdown = array_values(array_filter([
             ['label' => 'LOP', 'amount' => $totals['lop']],
+            ['label' => 'Not Employed', 'amount' => $totals['not_employed']],
             ['label' => 'Fixed Deductions', 'amount' => $totals['fixed']],
             ['label' => 'Statutory', 'amount' => $totals['statutory']],
             ['label' => 'Other Deductions', 'amount' => $totals['other']],
-        ], fn ($row) => $row['amount'] > 0));
+        ], fn ($row) => round($row['amount'], 2) > 0));
 
         return [
             'month' => $month,
@@ -326,7 +334,7 @@ class ReportService
             'summary' => [
                 'headcount' => $payslips->count(),
                 'total_gross' => (float) $payslips->sum('gross_earnings'),
-                'total_deductions' => (float) $payslips->sum('fixed_deductions') + (float) $payslips->sum('lop_amount') + (float) $payslips->sum('statutory_total') + (float) $payslips->sum('other_deductions'),
+                'total_deductions' => round((float) $payslips->sum('fixed_deductions') + (float) $payslips->sum('lop_amount') + (float) $payslips->sum('not_employed_amount'), 2),
                 'total_lop' => (float) $payslips->sum('lop_amount'),
                 'total_net' => (float) $payslips->sum('net_pay'),
             ],

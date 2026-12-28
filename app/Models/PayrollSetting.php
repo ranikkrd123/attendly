@@ -29,6 +29,10 @@ class PayrollSetting extends Model
 
     public static function current(): self
     {
-        return static::query()->firstOrCreate([]);
+        $settings = static::query()->firstOrCreate([]);
+
+        // A new row has only its id in memory. Load the database defaults, or PF and
+        // professional tax would be skipped for the first payslip.
+        return $settings->wasRecentlyCreated ? $settings->refresh() : $settings;
     }
 }

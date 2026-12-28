@@ -190,6 +190,7 @@ export default function PayrollReport() {
                                     <tr>
                                         <th>Code</th><th>Name</th><th>Department</th>
                                         <th className="text-end">Gross</th><th className="text-end">LOP</th>
+                                        <th className="text-end">Not Employed</th>
                                         <th className="text-end">Deductions</th><th className="text-end">Net Pay</th>
                                     </tr>
                                 </thead>
@@ -201,6 +202,7 @@ export default function PayrollReport() {
                                             <td className="cell-sub">{r.department}</td>
                                             <td className="text-end">{formatINR(r.gross)}</td>
                                             <td className="text-end text-danger">{r.lop > 0 ? formatINR(r.lop) : '—'}</td>
+                                            <td className="text-end">{r.not_employed > 0 ? formatINR(r.not_employed) : '—'}</td>
                                             <td className="text-end">{formatINR(r.deductions)}</td>
                                             <td className="text-end fw-semibold">{formatINR(r.net)}</td>
                                         </tr>

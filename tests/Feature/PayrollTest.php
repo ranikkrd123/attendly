@@ -203,4 +203,57 @@ class PayrollTest extends HrmsTestCase
         $html = view('payslip', ['payslip' => Payslip::with('employee.department', 'employee.designation')->first(), 'company' => 'Test Co', 'monthLabel' => 'June 2026'])->render();
         $this->assertStringContainsString('14 day/s', $html);
     }
+
+    public function test_the_payroll_report_counts_every_deduction_once(): void
+    {
+        // Joined on 11 June (10 days not employed), absent all month, with structure,
+        // statutory and one-off deductions, so every kind of deduction is present.
+        $new = $this->employee('NEW', ['joining_date' => '2026-06-11']);
+        $structure = $this->salary($new, 30000, '2026-06-01', ['pf_applicable' => true, 'pt_applicable' => true]);
+        $structure->components()->create(['category' => 'deduction', 'name' => 'Loan', 'amount' => 500, 'sort_order' => 1]);
+        $this->present($new, '2026-06-11', '2026-06-28'); // absent 29 and 30 June
+        $this->as($this->payroll)->postJson('/api/payroll/adjustments', ['employee_id' => $new->id, 'month' => 6, 'year' => 2026, 'category' => 'deduction', 'name' => 'Fine', 'amount' => 300])->assertCreated();
+        $this->present($this->e, '2026-06-01', '2026-06-30');
+
+        $run = $this->lockedPayroll(6, 2026);
+        $rows = fn () => \DB::table('payslips')->orderBy('id')->get()->toJson().\DB::table('payroll_runs')->get()->toJson();
+        $stored = $rows();
+        $slip = $run->payslips()->where('employee_id', $new->id)->firstOrFail();
+
+        // PF 1,800 + professional tax 200 + loan 500 + fine 300.
+        $this->assertEquals(2800, $slip->fixed_deductions);
+        $this->assertEquals(2000, $slip->statutory_total);
+        $this->assertEquals(300, $slip->other_deductions);
+        $this->assertEquals(10000, $slip->not_employed_amount);
+        $this->assertEquals(2000, $slip->lop_amount);
+        $this->assertEquals(15200, $slip->net_pay);
+
+        $report = $this->as($this->payroll)->getJson('/api/reports/payroll?month=6&year=2026')->assertOk()->json();
+        $row = collect($report['per_employee'])->firstWhere('employee_code', 'NEW');
+        $this->assertEquals(2800, $row['deductions']);
+        $this->assertEquals($row['net'], $row['gross'] - $row['lop'] - $row['not_employed'] - $row['deductions']);
+
+        $summary = $report['summary'];
+        $this->assertEquals(14800, $summary['total_deductions']);
+        $this->assertEquals($summary['total_net'], $summary['total_gross'] - $summary['total_deductions']);
+        $this->assertEquals(
+            ['LOP' => 2000, 'Not Employed' => 10000, 'Fixed Deductions' => 500, 'Statutory' => 2000, 'Other Deductions' => 300],
+            array_column($report['deduction_breakdown'], 'amount', 'label'),
+        );
+        foreach ($report['by_department'] as $department) {
+            $this->assertEquals($department['net'], $department['gross'] - $department['deductions']);
+        }
+
+        \Maatwebsite\Excel\Facades\Excel::fake();
+        $this->as($this->payroll)->get('/api/reports/payroll/export?month=6&year=2026')->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded('payroll-report-2026-06.xlsx', function ($export) {
+            $line = array_combine($export->headings(), collect($export->array())->first(fn ($r) => $r[0] === 'NEW'));
+
+            return [$line['LOP'], $line['Not Employed'], $line['Deductions'], $line['Net Pay']] == [2000, 10000, 2800, 15200];
+        });
+        $this->as($this->payroll)->get('/api/reports/payroll/pdf?month=6&year=2026')->assertOk();
+
+        // Reading a locked month never changes what was stored.
+        $this->assertSame($stored, $rows());
+    }
 }
