@@ -4,7 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PayrollRun extends Model
 {
@@ -54,6 +56,28 @@ class PayrollRun extends Model
     public function lockedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'locked_by');
+    }
+
+    /** The newest classification. Ordinary runs have none. */
+    public function classification(): HasOne
+    {
+        return $this->hasOne(PayrollClassification::class)->latestOfMany();
+    }
+
+    public function isDemo(): bool
+    {
+        return $this->classification?->label === PayrollClassification::DEMO;
+    }
+
+    /** Demo and unverified runs stay exactly as they are until marked live. */
+    public function isFrozen(): bool
+    {
+        return in_array($this->classification?->label, [PayrollClassification::DEMO, PayrollClassification::UNVERIFIED], true);
+    }
+
+    public function scopeWithoutDemo(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('classification', fn ($q) => $q->where('label', PayrollClassification::DEMO));
     }
 
     public function isLocked(): bool

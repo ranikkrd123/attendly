@@ -125,7 +125,7 @@ class DashboardController extends Controller
      */
     private function payrollThisMonth(Carbon $today): float
     {
-        $run = PayrollRun::where('month', $today->month)->where('year', $today->year)->first();
+        $run = PayrollRun::withoutDemo()->where('month', $today->month)->where('year', $today->year)->first();
 
         if ($run) {
             return (float) Payslip::where('payroll_run_id', $run->id)->sum('net_pay');

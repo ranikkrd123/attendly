@@ -256,4 +256,63 @@ class PayrollTest extends HrmsTestCase
         // Reading a locked month never changes what was stored.
         $this->assertSame($stored, $rows());
     }
+
+    public function test_demo_payroll_is_kept_unchanged_but_never_reported_or_paid(): void
+    {
+        $this->salary($this->e);
+        $this->present($this->e, '2026-06-01', '2026-06-30');
+        $run = $this->lockedPayroll(6, 2026);
+        $slip = $run->payslips()->firstOrFail();
+        $rows = fn () => \DB::table('payslips')->orderBy('id')->get()->toJson().\DB::table('payroll_runs')->get()->toJson();
+        $stored = $rows();
+        $report = fn ($suffix = '') => $this->as($this->payroll)->getJson("/api/reports/payroll{$suffix}?month=6&year=2026");
+        $mine = fn () => $this->as($this->e->user)->getJson('/api/payslips/my')->assertOk()->json('data');
+        $this->assertCount(1, $mine());
+
+        $this->artisan('hrms:classify-payroll 2026 6 demo')->assertFailed(); // no reason given
+        $this->artisan('hrms:classify-payroll 2026 6 wrong --reason=x')->assertFailed();
+        $this->artisan('hrms:classify-payroll 2026 6 demo --reason="Owner confirmed"')->assertSuccessful();
+        $this->artisan('hrms:classify-payroll 2026 6 demo --reason="Again"')->assertSuccessful();
+        $this->assertSame(1, AuditLog::where('action', 'payroll.classified')->count());
+
+        $report()->assertOk()->assertJson(['has_run' => false, 'is_demo' => true, 'per_employee' => []]);
+        $report('/export')->assertNotFound();
+        $report('/pdf')->assertNotFound();
+        $this->as($this->payroll)->getJson("/api/payroll/runs/{$run->id}/bank-advice")->assertUnprocessable();
+        $this->assertCount(0, $mine());
+
+        // Still open to payroll staff, clearly marked.
+        $this->as($this->payroll)->getJson('/api/payroll/runs')->assertJsonPath('data.0.classification.label', 'demo');
+        $this->as($this->payroll)->getJson("/api/payslips/{$slip->id}")->assertJsonPath('data.payroll_run.classification.label', 'demo');
+        $html = view('payslip', ['payslip' => $slip->fresh(['employee', 'payrollRun']), 'company' => 'Test Co', 'monthLabel' => 'June 2026'])->render();
+        $this->assertStringContainsString('NOT A REAL PAYSLIP', $html);
+        $this->assertSame($stored, $rows());
+
+        // Reversible: the newest label applies and both stay on record.
+        $this->artisan('hrms:classify-payroll 2026 6 live --reason="Corrected"')->assertSuccessful();
+        $report()->assertJsonPath('has_run', true);
+        $this->assertCount(1, $mine());
+        $this->assertSame(2, \DB::table('payroll_classifications')->count());
+        $this->assertSame($stored, $rows());
+    }
+
+    public function test_an_unverified_draft_cannot_be_changed_until_confirmed(): void
+    {
+        $this->salary($this->e);
+        $this->present($this->e, '2026-06-01', '2026-06-30');
+        $generate = fn () => $this->as($this->payroll)->postJson('/api/payroll/runs', ['month' => 6, 'year' => 2026]);
+        $generate()->assertCreated();
+        $run = PayrollRun::firstOrFail();
+        $this->artisan('hrms:classify-payroll 2026 6 unverified --reason="Salaries not confirmed"')->assertSuccessful();
+        $stored = \DB::table('payslips')->get()->toJson().\DB::table('payroll_runs')->get()->toJson();
+
+        $generate()->assertUnprocessable();
+        $this->as($this->payroll)->postJson("/api/payroll/runs/{$run->id}/lock")->assertUnprocessable();
+        $this->as($this->payroll)->deleteJson("/api/payroll/runs/{$run->id}")->assertUnprocessable();
+        $this->assertSame($stored, \DB::table('payslips')->get()->toJson().\DB::table('payroll_runs')->get()->toJson());
+
+        $this->artisan('hrms:classify-payroll 2026 6 live --reason="Confirmed by HR"')->assertSuccessful();
+        $generate()->assertCreated();
+        $this->as($this->payroll)->postJson("/api/payroll/runs/{$run->id}/lock")->assertOk();
+    }
 }

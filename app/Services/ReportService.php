@@ -261,11 +261,12 @@ class ReportService
     {
         $run = PayrollRun::where('month', $month)->where('year', $year)->first();
 
-        if (! $run) {
+        if (! $run || $run->isDemo()) {
             return [
                 'month' => $month,
                 'year' => $year,
                 'has_run' => false,
+                'is_demo' => (bool) $run,
                 'summary' => null,
                 'by_department' => [],
                 'per_employee' => [],
@@ -331,6 +332,7 @@ class ReportService
             'year' => $year,
             'has_run' => true,
             'status' => $run->status,
+            'classification' => $run->classification?->label,
             'summary' => [
                 'headcount' => $payslips->count(),
                 'total_gross' => (float) $payslips->sum('gross_earnings'),

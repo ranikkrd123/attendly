@@ -24,7 +24,7 @@ class PayrollController extends Controller
     {
         $runs = PayrollRun::withCount('payslips')
             ->withSum('payslips as total_net', 'net_pay')
-            ->with(['generatedBy:id,name', 'lockedBy:id,name'])
+            ->with(['generatedBy:id,name', 'lockedBy:id,name', 'classification'])
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->get();
@@ -67,6 +67,7 @@ class PayrollController extends Controller
         $payrollRun->load([
             'generatedBy:id,name',
             'lockedBy:id,name',
+            'classification',
             'payslips.employee:id,employee_code,first_name,last_name,department_id',
             'payslips.employee.department:id,name',
         ]);
@@ -110,6 +111,7 @@ class PayrollController extends Controller
         DB::transaction(function () use ($payrollRun) {
             $run = PayrollRun::lockForUpdate()->findOrFail($payrollRun->id);
             abort_if($run->isLocked(), 422, 'Locked payroll cannot be deleted.');
+            abort_if($run->isFrozen(), 422, 'This payroll is marked '.$run->classification?->label.' and cannot be deleted.');
 
             $this->audit->log('payroll.draft_deleted', $run, [
                 'month' => $run->month, 'year' => $run->year, 'payslips' => $run->payslips()->count(),
@@ -123,6 +125,7 @@ class PayrollController extends Controller
     public function bankAdvice(PayrollRun $payrollRun)
     {
         abort_unless($payrollRun->isLocked(), 422, 'Bank advice is only available for locked payroll.');
+        abort_if($payrollRun->isFrozen(), 422, 'This payroll is not confirmed as real, so it cannot be paid.');
         $this->audit->log('payroll.bank_advice_downloaded', $payrollRun);
 
         $payrollRun->load([

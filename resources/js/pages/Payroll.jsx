@@ -12,6 +12,7 @@ import {
 } from 'react-bootstrap';
 import api from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
+import ClassificationBadge from '../components/payroll/ClassificationBadge';
 import PayslipModal from '../components/payroll/PayslipModal';
 import StatutorySettingsModal from '../components/payroll/StatutorySettingsModal';
 import AdjustmentsManager from '../components/payroll/AdjustmentsManager';
@@ -45,7 +46,8 @@ export default function Payroll() {
     const [showSettings, setShowSettings] = useState(false);
     const [showAdjustments, setShowAdjustments] = useState(false);
 
-    const monthLocked = runs.some((r) => r.month === month && r.year === year && r.status === 'locked');
+    const isFrozen = (r) => ['demo', 'unverified'].includes(r.classification?.label);
+    const monthLocked = runs.some((r) => r.month === month && r.year === year && (r.status === 'locked' || isFrozen(r)));
 
     const loadRuns = useCallback(async () => {
         setLoading(true);
@@ -226,6 +228,7 @@ export default function Payroll() {
                                         <td className="fw-medium">{MONTHS[r.month - 1]} {r.year}</td>
                                         <td>
                                             <Badge bg={r.status === 'locked' ? 'success' : 'warning'}>{r.status}</Badge>
+                                            <ClassificationBadge classification={r.classification} />
                                         </td>
                                         <td className="text-end">{r.payslips_count}</td>
                                         <td className="text-end">{formatINR(r.total_net)}</td>
@@ -234,12 +237,12 @@ export default function Payroll() {
                                             <Button size="sm" variant="outline-primary" className="me-2" onClick={() => setOpenRun(r.id)}>
                                                 View
                                             </Button>
-                                            {r.status === 'locked' && can('payroll.export') && (
+                                            {r.status === 'locked' && !isFrozen(r) && can('payroll.export') && (
                                                 <Button size="sm" variant="outline-dark" className="me-2" onClick={() => downloadBankAdvice(r)}>
                                                     Bank Advice
                                                 </Button>
                                             )}
-                                            {r.status === 'draft' && (
+                                            {r.status === 'draft' && !isFrozen(r) && (
                                                 <>
                                                     {can('payroll.lock') && (
                                                         <Button size="sm" variant="outline-success" className="me-2" onClick={() => setLockTarget(r)}>
@@ -267,6 +270,7 @@ export default function Payroll() {
                     <Card.Header className="bg-white fw-medium d-flex justify-content-between align-items-center">
                         <span>
                             Payslips {runDetail ? `— ${MONTHS[runDetail.month - 1]} ${runDetail.year}` : ''}
+                            <ClassificationBadge classification={runDetail?.classification} />
                         </span>
                         <Button size="sm" variant="link" onClick={() => setOpenRun(null)}>Close</Button>
                     </Card.Header>

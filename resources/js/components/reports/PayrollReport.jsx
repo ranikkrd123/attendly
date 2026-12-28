@@ -17,6 +17,7 @@ import api from '../../api/client';
 import { MONTHS } from '../../utils/attendance';
 import { formatINR, downloadBlob } from '../../utils/format';
 import ReportToolbar from './ReportToolbar';
+import ClassificationBadge from '../payroll/ClassificationBadge';
 import { PALETTE, PRIMARY } from './reportColors';
 
 const now = new Date();
@@ -116,12 +117,15 @@ export default function PayrollReport() {
                 <div className="text-center py-5"><Spinner animation="border" /></div>
             ) : !data.has_run ? (
                 <Alert variant="info">
-                    No payroll run exists for {MONTHS[month - 1]} {year}. Generate it from the Payroll page first.
+                    {data.is_demo
+                        ? `${MONTHS[month - 1]} ${year} holds demonstration payroll, which is left out of reports. You can still open it from the Payroll page.`
+                        : `No payroll run exists for ${MONTHS[month - 1]} ${year}. Generate it from the Payroll page first.`}
                 </Alert>
             ) : (
                 <>
                     <div className="mb-3">
                         <Badge bg={data.status === 'locked' ? 'success' : 'warning'}>{data.status}</Badge>
+                        <ClassificationBadge classification={data.classification && { label: data.classification }} />
                     </div>
                     <Row className="g-3 mb-3">
                         <Col md={3} sm={6}><Stat label="Headcount" value={data.summary.headcount} /></Col>

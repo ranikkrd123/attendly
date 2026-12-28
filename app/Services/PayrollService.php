@@ -290,6 +290,10 @@ class PayrollService
                 throw new \RuntimeException('This payroll is locked and cannot be regenerated.');
             }
 
+            if ($run->isFrozen()) {
+                throw new \RuntimeException("This payroll is marked {$run->classification->label} and cannot be regenerated until it is confirmed.");
+            }
+
             $run->update(['generated_by' => $userId, 'calculated_at' => now()]);
             $run->payslips()->delete();
 
@@ -346,6 +350,10 @@ class PayrollService
     /** @return list<string> */
     public function lockProblems(PayrollRun $run): array
     {
+        if ($run->isFrozen()) {
+            return ["This payroll is marked {$run->classification->label} and cannot be locked until it is confirmed."];
+        }
+
         $end = Carbon::create($run->year, $run->month, 1)->endOfMonth()->startOfDay();
 
         if (BusinessTime::today()->lte($end)) {

@@ -86,6 +86,7 @@ class ReportController extends Controller
     {
         $v = $this->validateMonth($request);
         $report = $this->reports->payrollReport($v['month'], $v['year']);
+        abort_if($report['is_demo'] ?? false, 404, 'This month holds demonstration payroll, which is not reported.');
 
         $headings = ['Code', 'Name', 'Department', 'Gross', 'LOP', 'Not Employed', 'Deductions', 'Net Pay'];
         $rows = array_map(fn ($r) => [

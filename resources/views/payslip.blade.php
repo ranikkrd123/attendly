@@ -38,6 +38,12 @@
     <p>Payslip for {{ $monthLabel }}</p>
 </div>
 
+@if ($payslip->payrollRun?->isDemo())
+    <p style="border: 2px solid #b02a37; color: #b02a37; padding: 8px; text-align: center; font-weight: bold;">DEMONSTRATION DATA: NOT A REAL PAYSLIP</p>
+@elseif ($payslip->payrollRun?->isFrozen())
+    <p style="border: 2px solid #997404; color: #664d03; padding: 8px; text-align: center; font-weight: bold;">UNVERIFIED: NOT CONFIRMED FOR PAYMENT</p>
+@endif
+
 <table class="meta">
     <tr>
         <td class="label">Employee</td>

@@ -3,6 +3,7 @@ import { Badge, Button, Col, Modal, Row, Spinner, Table } from 'react-bootstrap'
 import api from '../../api/client';
 import { formatINR, downloadBlob } from '../../utils/format';
 import { MONTHS } from '../../utils/attendance';
+import ClassificationBadge from './ClassificationBadge';
 
 export default function PayslipModal({ payslipId, onClose }) {
     const [data, setData] = useState(null);
@@ -61,6 +62,7 @@ export default function PayslipModal({ payslipId, onClose }) {
                                 <Badge bg={data.payroll_run?.status === 'locked' ? 'success' : 'warning'}>
                                     {data.payroll_run?.status}
                                 </Badge>
+                                <ClassificationBadge classification={data.payroll_run?.classification} />
                             </Col>
                         </Row>
 

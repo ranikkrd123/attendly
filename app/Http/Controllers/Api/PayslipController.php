@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class PayslipController extends Controller
 {
-    /** Employee: list own payslips (locked runs only). */
+    /** Employee: list own payslips (locked runs only, without demonstration payroll). */
     public function my(Request $request): JsonResponse
     {
         $employee = Employee::where('user_id', $request->user()->id)->first();
@@ -25,7 +25,7 @@ class PayslipController extends Controller
 
         $payslips = Payslip::with('payrollRun:id,status')
             ->where('employee_id', $employee->id)
-            ->whereHas('payrollRun', fn ($q) => $q->where('status', 'locked'))
+            ->whereHas('payrollRun', fn ($q) => $q->where('status', 'locked')->withoutDemo())
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->get();
@@ -42,6 +42,7 @@ class PayslipController extends Controller
             'employee.department:id,name',
             'employee.designation:id,name',
             'payrollRun:id,status,month,year',
+            'payrollRun.classification',
         ]);
 
         return response()->json(['data' => $payslip]);
@@ -56,6 +57,7 @@ class PayslipController extends Controller
             'employee.department:id,name',
             'employee.designation:id,name',
             'payrollRun:id,status,month,year',
+            'payrollRun.classification',
         ]);
 
         $pdf = Pdf::loadView('payslip', [
