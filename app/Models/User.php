@@ -48,6 +48,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'deactivated_at' => 'datetime',
             'password_reset_required_at' => 'datetime',
+            'invited_at' => 'datetime',
         ];
     }
 

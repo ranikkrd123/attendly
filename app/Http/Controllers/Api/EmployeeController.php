@@ -13,12 +13,14 @@ use App\Models\User;
 use App\Services\AccountAccessService;
 use App\Services\AuditService;
 use App\Services\EmployeeProfileService;
+use App\Services\InvitationService;
 use App\Services\RoleGuardService;
 use App\Services\SalaryStructureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
@@ -31,6 +33,7 @@ class EmployeeController extends Controller
         private readonly AccountAccessService $access,
         private readonly RoleGuardService $guard,
         private readonly AuditService $audit,
+        private readonly InvitationService $invitations,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -41,6 +44,7 @@ class EmployeeController extends Controller
                 'designation:id,name',
                 'shift:id,name',
                 'manager:id,first_name,last_name',
+                'user:id,invited_at',
                 'documents' => fn ($q) => $q->whereIn('category', array_keys(config('employee_profile.document_slots', []))),
             ])
             ->withExists(['salaryStructures as has_salary_structure' => fn ($q) => $q->where('is_active', true)])
@@ -119,7 +123,7 @@ class EmployeeController extends Controller
             }
 
             $employee = Employee::create([
-                ...collect($validated)->except(['password', 'create_account', 'salary_structure'])->toArray(),
+                ...collect($validated)->except(['password', 'create_account', 'send_invitation', 'salary_structure'])->toArray(),
                 'user_id' => $user?->id,
             ]);
 
@@ -132,8 +136,11 @@ class EmployeeController extends Controller
             return $employee;
         });
 
+        $invited = $this->invite($request, $employee, isNewLogin: (bool) $employee->user_id);
+
         return response()->json([
-            'message' => 'Employee created successfully.',
+            'message' => 'Employee created successfully.'.$this->invitationNote($invited),
+            'invitation_sent' => $invited,
             'data' => $employee->load(['department:id,name', 'designation:id,name', 'shift:id,name']),
         ], 201);
     }
@@ -148,7 +155,7 @@ class EmployeeController extends Controller
             'designation:id,name',
             'shift:id,name',
             'manager:id,first_name,last_name',
-            'user:id,email,role',
+            'user:id,email,role,invited_at',
             'documents',
         ]);
 
@@ -200,11 +207,18 @@ class EmployeeController extends Controller
             $this->guard->assertCanManageUser($request->user(), $employee->user);
         }
 
+        $hadLogin = (bool) $employee->user_id;
+
         DB::transaction(function () use ($employee, $validated, $request, $salary) {
             $before = $employee->attributesToArray();
-            $employee->update(collect($validated)->except(['password', 'create_account', 'salary_structure'])->toArray());
+            $employee->update(collect($validated)->except(['password', 'create_account', 'send_invitation', 'salary_structure'])->toArray());
 
             if ($employee->user) {
+                // A link sent to the old address must not work once the address changes.
+                if ($employee->user->email !== $validated['email']) {
+                    $this->access->cancelPasswordLinks($employee->user);
+                }
+
                 $employee->user->update([
                     'name' => $employee->full_name,
                     'email' => $validated['email'],
@@ -220,8 +234,11 @@ class EmployeeController extends Controller
             $this->audit->logChanges('employee.updated', $employee, $before);
         });
 
+        $invited = $this->invite($request, $employee, isNewLogin: ! $hadLogin && $employee->user_id);
+
         return response()->json([
-            'message' => 'Employee updated successfully.',
+            'message' => 'Employee updated successfully.'.$this->invitationNote($invited),
+            'invitation_sent' => $invited,
             'data' => $employee->fresh()->load(['department:id,name', 'designation:id,name', 'shift:id,name']),
         ]);
     }
@@ -297,11 +314,61 @@ class EmployeeController extends Controller
         return User::create([
             'name' => trim($validated['first_name'].' '.($validated['last_name'] ?? '')),
             'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
+            // An invited employee chooses their own, so nobody ever knows this one.
+            'password' => Hash::make(($validated['send_invitation'] ?? false) ? Str::random(40) : $validated['password']),
             'role' => 'employee',
             'role_id' => Role::where('slug', 'employee')->value('id'),
             'email_verified_at' => now(),
         ]);
+    }
+
+    /** Null when no invitation was asked for. */
+    private function invite(Request $request, Employee $employee, bool $isNewLogin): ?bool
+    {
+        if (! $isNewLogin || ! $request->boolean('send_invitation')) {
+            return null;
+        }
+
+        return $this->invitations->send(User::findOrFail($employee->user_id));
+    }
+
+    /** Send a new link to someone who has not chosen a password yet. The earlier link stops working. */
+    public function resendInvitation(Request $request, Employee $employee): JsonResponse
+    {
+        $user = $this->invitedUser($request, $employee);
+        abort_unless($user->canSignIn(), 422, 'This account is inactive.');
+
+        $sent = $this->invitations->send($user);
+
+        return response()->json([
+            'message' => $sent ? 'A new invitation has been sent. The earlier link no longer works.' : 'The invitation email could not be sent. Check the mail settings.',
+            'invitation_sent' => $sent,
+        ], $sent ? 200 : 502);
+    }
+
+    public function revokeInvitation(Request $request, Employee $employee): JsonResponse
+    {
+        $this->invitations->revoke($this->invitedUser($request, $employee));
+
+        return response()->json(['message' => 'Invitation revoked. The emailed link no longer works.']);
+    }
+
+    private function invitedUser(Request $request, Employee $employee): User
+    {
+        abort_unless($employee->user, 422, 'This employee has no login.');
+        $this->guard->assertCanManageUser($request->user(), $employee->user);
+        abort_unless($employee->user->invited_at, 422, 'This employee has no open invitation. They can use "Forgot password".');
+
+        return $employee->user;
+    }
+
+    private function invitationNote(?bool $sent): string
+    {
+        return match ($sent) {
+            null => '',
+            true => ' An invitation email has been sent.',
+            false => ' The invitation email could not be sent. Ask the employee to use "Forgot password" on the sign-in page.',
+        };
     }
 
     private function validateEmployee(Request $request, ?Employee $employee = null): array
@@ -332,7 +399,8 @@ class EmployeeController extends Controller
             'joining_date' => ['nullable', 'date'],
             'status' => ['required', Rule::in($employee ? ['active', 'inactive'] : ['active'])],
             'create_account' => ['boolean'],
-            'password' => [$needsLogin ? 'required' : 'nullable', 'string', PasswordRule::defaults()],
+            'send_invitation' => ['boolean'],
+            'password' => [$needsLogin && ! $request->boolean('send_invitation') ? 'required' : 'nullable', 'string', PasswordRule::defaults()],
             'salary_structure' => ['sometimes', 'array'],
             'salary_structure.enabled' => ['sometimes', 'boolean'],
         ]);

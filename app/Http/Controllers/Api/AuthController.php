@@ -133,12 +133,13 @@ class AuthController extends Controller
             ]);
         }
 
-        $user->forceFill(['password' => Hash::make($validated['password'])])->save();
+        $user->forceFill(['password' => Hash::make($validated['password']), 'invited_at' => null])->save();
 
         // Sign out everywhere else. The browser making the change stays signed in.
         $session = $request->hasSession() ? $request->session() : null;
         $session?->regenerate();
         $this->access->revokeAll($user, $session?->getId());
+        $this->access->cancelPasswordLinks($user);
         $this->audit->log('auth.password_changed', $user);
 
         return response()->json([
@@ -171,7 +172,7 @@ class AuthController extends Controller
             try {
                 Password::sendResetLink(['email' => $user->email]);
             } catch (\Throwable $e) {
-                Log::error('Password reset email failed.', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+                Log::error('Password reset email failed.', ['user_id' => $user->id, 'error' => MailTransport::describeError($e)]);
             }
         })->afterResponse();
 
@@ -184,15 +185,17 @@ class AuthController extends Controller
     {
         $request->validate([
             'token' => ['required', 'string'],
+            'invitation' => ['sometimes', 'boolean'],
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $status = Password::reset(
+        $status = Password::broker($request->boolean('invitation') ? 'invitations' : 'users')->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $user, string $password) {
-                $user->forceFill(['password' => Hash::make($password), 'password_reset_required_at' => null])->save();
+                $user->forceFill(['password' => Hash::make($password), 'password_reset_required_at' => null, 'invited_at' => null])->save();
                 $this->access->revokeAll($user);
+                $this->access->cancelPasswordLinks($user);
                 $this->audit->log('auth.password_reset', $user, actor: $user);
 
                 event(new PasswordReset($user));

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 
 /** Ends a user's signed-in sessions and API tokens. */
@@ -31,8 +32,16 @@ class AccountAccessService
         $this->revokeAll($user);
     }
 
+    /** Any unused reset or invitation link stops working. */
+    public function cancelPasswordLinks(User $user): void
+    {
+        Password::broker('users')->deleteToken($user);
+        Password::broker('invitations')->deleteToken($user);
+    }
+
     public function deactivate(User $user): void
     {
+        $this->cancelPasswordLinks($user);
         $user->forceFill(['is_active' => false, 'deactivated_at' => now()])->save();
         $this->revokeAll($user);
     }

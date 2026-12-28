@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Button, Form, Spinner } from 'react-bootstrap';
 import { HddStackFill } from 'react-bootstrap-icons';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/client';
 
 export default function ResetPassword() {
-    const [params] = useSearchParams();
+    // The link keeps its values after "#". The query string is only for links sent by earlier versions.
+    const [params] = useState(() => new URLSearchParams(window.location.hash.slice(1) || window.location.search));
     const navigate = useNavigate();
+    const invitation = params.get('invitation') === '1';
     const [form, setForm] = useState({
         email: params.get('email') || '',
         token: params.get('token') || '',
@@ -17,6 +19,9 @@ export default function ResetPassword() {
     const [success, setSuccess] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
+    // Take the token out of the address bar and browser history.
+    useEffect(() => { window.history.replaceState(window.history.state, '', window.location.pathname); }, []);
+
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError('');
@@ -24,7 +29,7 @@ export default function ResetPassword() {
         setSubmitting(true);
 
         try {
-            const { data } = await api.post('/auth/reset-password', form);
+            const { data } = await api.post('/auth/reset-password', { ...form, invitation });
             setSuccess(data.message);
             setTimeout(() => navigate('/login'), 2000);
         } catch (err) {
@@ -50,7 +55,7 @@ export default function ResetPassword() {
             <div className="auth-form-panel mx-auto">
                 <div className="auth-card">
                     <div className="mb-4">
-                        <h3>Reset Password</h3>
+                        <h3>{invitation ? 'Set Your Password' : 'Reset Password'}</h3>
                         <p className="text-muted mb-0">Enter your new password</p>
                     </div>
 
@@ -95,7 +100,7 @@ export default function ResetPassword() {
                                 />
                             </Form.Group>
                             <Button type="submit" variant="primary" className="w-100 mb-3" disabled={submitting}>
-                                {submitting ? 'Resetting...' : 'Reset Password'}
+                                {submitting ? 'Saving...' : invitation ? 'Set Password' : 'Reset Password'}
                             </Button>
                         </Form>
                     )}

@@ -19,6 +19,24 @@ final class MailTransport
             || collect($config['mailers'] ?? [])->contains(fn (string $name) => self::writesToLog($name));
     }
 
+    /**
+     * A mail error that is safe to log. A server's refusal can quote the message, and
+     * with it a working reset or invitation link.
+     */
+    public static function describeError(\Throwable $e): string
+    {
+        $text = preg_replace(['~https?://\S+~i', '~[A-Fa-f0-9]{20,}~', '~token\S*~i'], '[removed]', $e->getMessage());
+
+        return class_basename($e).': '.mb_substr((string) $text, 0, 300);
+    }
+
+    /** Built from APP_URL, never from the request, whose Host header can be faked. */
+    public static function passwordLink(array $values): string
+    {
+        // After "#", so browsers never send the token to a server and it stays out of access logs.
+        return rtrim((string) config('app.url'), '/').'/reset-password#'.http_build_query($values);
+    }
+
     public static function delivers(): bool
     {
         return ! self::writesToLog() && config('mail.default') !== 'array';

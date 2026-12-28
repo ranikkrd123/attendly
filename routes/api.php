@@ -168,6 +168,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('employees', [EmployeeController::class, 'store'])->middleware('permission:employees.create');
         Route::put('employees/{employee}', [EmployeeController::class, 'update'])->middleware('permission:employees.edit');
         // Employees are archived, never deleted, so their records stay complete.
+        Route::post('employees/{employee}/invitation', [EmployeeController::class, 'resendInvitation'])->middleware(['permission:employees.edit', 'throttle:10,1']);
+        Route::delete('employees/{employee}/invitation', [EmployeeController::class, 'revokeInvitation'])->middleware('permission:employees.edit');
         Route::post('employees/{employee}/archive', [EmployeeController::class, 'archive'])->middleware('permission:employees.delete');
         Route::post('employees/{employee}/restore', [EmployeeController::class, 'restore'])->middleware('permission:employees.delete');
 

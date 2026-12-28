@@ -55,6 +55,7 @@ const emptyForm = {
     joining_date: '',
     status: 'active',
     create_account: false,
+    send_invitation: false,
     password: '',
 };
 
@@ -81,6 +82,7 @@ export default function Employees() {
     const [options, setOptions] = useState({ departments: [], designations: [], shifts: [] });
     const [alert, setAlert] = useState({ type: '', message: '' });
     const [showModal, setShowModal] = useState(false);
+    const [inviting, setInviting] = useState(false);
     const [editing, setEditing] = useState(null);
     const [viewing, setViewing] = useState(null);
     const [form, setForm] = useState(emptyForm);
@@ -165,6 +167,21 @@ export default function Employees() {
         }
     };
 
+    const changeInvitation = async (action) => {
+        if (action === 'delete' && !window.confirm('Revoke this invitation? The emailed link will stop working.')) return;
+        setInviting(true);
+        try {
+            const { data } = await api[action](`/employees/${editing.id}/invitation`);
+            setAlert({ type: 'success', message: data.message });
+            setShowModal(false);
+        } catch (err) {
+            setAlert({ type: 'danger', message: err.response?.data?.message || 'The invitation could not be changed.' });
+            setShowModal(false);
+        } finally {
+            setInviting(false);
+        }
+    };
+
     const openEdit = (item) => {
         setEditing(item);
         const joiningDate = item.joining_date ? item.joining_date.substring(0, 10) : '';
@@ -186,6 +203,7 @@ export default function Employees() {
             joining_date: joiningDate,
             status: item.status,
             create_account: false,
+            send_invitation: false,
             password: '',
         });
         setSalary({ ...newSalary(joiningDate), enabled: false });
@@ -239,11 +257,11 @@ export default function Employees() {
         }
         try {
             if (editing) {
-                await api.put(`/employees/${editing.id}`, payload);
-                setAlert({ type: 'success', message: 'Employee updated successfully.' });
+                const { data } = await api.put(`/employees/${editing.id}`, payload);
+                setAlert({ type: data.invitation_sent === false ? 'warning' : 'success', message: data.message });
             } else {
-                await api.post('/employees', payload);
-                setAlert({ type: 'success', message: 'Employee created successfully.' });
+                const { data } = await api.post('/employees', payload);
+                setAlert({ type: data.invitation_sent === false ? 'warning' : 'success', message: data.message });
             }
             setShowModal(false);
             loadItems();
@@ -813,6 +831,18 @@ export default function Employees() {
                                     )}
                                 </>
                             )}
+                            {editing?.user?.invited_at && (
+                                <Col md={12}>
+                                    <hr className="my-2" />
+                                    <div className="mb-2">Invited, but has not chosen a password yet.</div>
+                                    <Button size="sm" variant="outline-primary" className="me-2" disabled={inviting} onClick={() => changeInvitation('post')}>
+                                        {inviting ? 'Please wait...' : 'Send a new invitation'}
+                                    </Button>
+                                    <Button size="sm" variant="outline-danger" disabled={inviting} onClick={() => changeInvitation('delete')}>
+                                        Revoke invitation
+                                    </Button>
+                                </Col>
+                            )}
                             {(!editing || !editing.user_id) && (
                                 <Col md={12}>
                                     <hr className="my-2" />
@@ -823,6 +853,16 @@ export default function Employees() {
                                         onChange={(e) => setForm({ ...form, create_account: e.target.checked })}
                                     />
                                     {form.create_account && (
+                                        <Form.Check
+                                            type="switch"
+                                            id="send-invitation"
+                                            className="mt-2"
+                                            label="Email an invitation so they choose their own password"
+                                            checked={form.send_invitation}
+                                            onChange={(e) => setForm({ ...form, send_invitation: e.target.checked, password: '' })}
+                                        />
+                                    )}
+                                    {form.create_account && !form.send_invitation && (
                                         <div className="mt-2">
                                             <Form.Label>Password</Form.Label>
                                             <Form.Control type="password" value={form.password} required minLength={10}

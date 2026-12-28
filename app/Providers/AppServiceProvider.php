@@ -7,6 +7,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use App\Support\MailTransport;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -29,8 +30,9 @@ class AppServiceProvider extends ServiceProvider
 
         // The reset page is a React route, so build its address from APP_URL. Never from
         // the request, whose Host header can be faked.
-        ResetPassword::createUrlUsing(fn ($user, string $token) => rtrim((string) config('app.url'), '/')
-            .'/reset-password?'.http_build_query(['token' => $token, 'email' => $user->getEmailForPasswordReset()]));
+        ResetPassword::createUrlUsing(fn ($user, string $token) => MailTransport::passwordLink([
+            'token' => $token, 'email' => $user->getEmailForPasswordReset(),
+        ]));
 
         RateLimiter::for('password-reset', fn (Request $request) => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),

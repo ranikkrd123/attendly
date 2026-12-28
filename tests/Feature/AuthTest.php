@@ -175,7 +175,7 @@ class AuthTest extends HrmsTestCase
             ->map(fn ($email) => $this->postJson('/api/auth/forgot-password', ['email' => $email])->assertOk()->getContent());
 
         $this->assertCount(1, $replies->unique());
-        Notification::assertSentTo($user, ResetPassword::class, fn ($n) => str_starts_with($n->toMail($user)->actionUrl, 'http://localhost/reset-password?token='));
+        Notification::assertSentTo($user, ResetPassword::class, fn ($n) => str_starts_with($n->toMail($user)->actionUrl, 'http://localhost/reset-password#token='));
         Notification::assertNotSentTo($inactive, ResetPassword::class);
     }
 

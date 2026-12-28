@@ -56,6 +56,7 @@ class AccessMatrixTest extends HrmsTestCase
         'GET employees' => 'SHP', 'GET employees/stats' => 'SHP', 'GET employees/{employee}' => 'SHP',
         'GET employees/form-data' => 'SHPMT', 'GET employees/{employee}/profile' => 'SH',
         'POST employees' => 'SH', 'PUT employees/{employee}' => 'SH',
+        'POST employees/{employee}/invitation' => 'SH', 'DELETE employees/{employee}/invitation' => 'SH',
         'POST employees/{employee}/archive' => 'SH', 'POST employees/{employee}/restore' => 'SH',
         'GET documents' => 'SH', 'GET documents/stats' => 'SH', 'GET documents/options' => 'SH', 'POST documents' => 'SH',
         'PUT documents/{document}' => 'SH', 'POST documents/{document}' => 'SH', 'DELETE documents/{document}' => 'SH',
