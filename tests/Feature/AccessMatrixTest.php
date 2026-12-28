@@ -30,6 +30,8 @@ class AccessMatrixTest extends HrmsTestCase
         'GET health' => self::EVERYONE, 'GET dashboard' => self::EVERYONE, 'GET shifts' => self::EVERYONE,
         'GET leave-types' => self::EVERYONE, 'GET holidays' => self::EVERYONE, 'GET attendance/my' => self::EVERYONE,
         'GET attendance/my/{date}' => self::EVERYONE,
+        'GET attendance/punch' => self::EVERYONE, 'POST attendance/punch/in' => self::EVERYONE,
+        'POST attendance/punch/out' => self::EVERYONE, 'POST attendance/punch/without-location' => self::EVERYONE,
         'GET leave/my' => self::EVERYONE, 'POST leave/requests' => self::EVERYONE,
         'GET payslips/my' => self::EVERYONE, 'GET notifications' => self::EVERYONE, 'GET notifications/poll' => self::EVERYONE,
         'GET notifications/unread-count' => self::EVERYONE, 'POST notifications/read-all' => self::EVERYONE,
@@ -70,6 +72,7 @@ class AccessMatrixTest extends HrmsTestCase
         'PUT designations/{designation}' => 'SH', 'DELETE designations/{designation}' => 'SH',
         // Attendance and leave
         'GET attendance/imports' => 'SH', 'POST attendance/imports/preview' => 'SH', 'POST attendance/imports/{import}/confirm' => 'SH',
+        'GET attendance/gps' => 'SH', 'POST attendance/gps/{session}/review' => 'SH',
         'POST attendance/daily/ensure' => 'SH', 'PUT attendance/daily/{daily}' => 'SH',
         'GET attendance/sheet' => 'SHPMT', 'GET attendance/daily/{daily}' => 'SHPMT', 'GET attendance/export' => 'SHP',
         'POST holidays' => 'SH', 'POST holidays/import' => 'SH', 'PUT holidays/{holiday}' => 'SH', 'DELETE holidays/{holiday}' => 'SH',

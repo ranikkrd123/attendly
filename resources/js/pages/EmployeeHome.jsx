@@ -6,6 +6,7 @@ import {
     LaptopFill, MegaphoneFill, QuestionCircleFill, ReceiptCutoff,
 } from 'react-bootstrap-icons';
 import api from '../api/client';
+import PunchCard from '../components/attendance/PunchCard';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 import InstallCard from '../components/pwa/InstallCard';
 import { errorMessage, LoadError, Loading } from '../components/ui/States';
@@ -49,6 +50,7 @@ export default function EmployeeHome() {
                 </div>
             </section>
 
+            <PunchCard onRecorded={load} />
             <InstallCard />
 
             {!profile.is_complete && (
@@ -181,7 +183,7 @@ function Today({ today, date }) {
                 <Time label="Last punch" value={clock(today.check_out)} />
                 <Time label="Hours" value={duration(today.work_minutes)} />
             </div>
-            {today.missing_checkout && <div className="small text-danger mt-2">Only one punch is recorded for today.</div>}
+            {today.missing_checkout && <div className="small text-muted mt-2">No check-out yet today.</div>}
             {waiting && (
                 <div className="small text-muted mt-2">
                     Attendance appears after HR imports the biometric machine records.

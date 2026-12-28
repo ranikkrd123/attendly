@@ -31,7 +31,7 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                     check_in: data.data.check_in ? data.data.check_in.substring(11, 16) : '',
                     check_out: data.data.check_out ? data.data.check_out.substring(11, 16) : '',
                     status: data.data.status,
-                    remarks: data.data.remarks || '',
+                    remarks: '',
                 });
             })
             .catch(() => setError('Failed to load record.'))
@@ -103,9 +103,13 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                                     </Form.Select>
                                 </Col>
                                 <Col xs={12}>
-                                    <Form.Label>Remarks</Form.Label>
+                                    <Form.Label htmlFor="correction-reason">Reason for the correction</Form.Label>
                                     <Form.Control
+                                        id="correction-reason"
                                         as="textarea"
+                                        required
+                                        minLength={3}
+                                        maxLength={500}
                                         rows={2}
                                         value={form.remarks}
                                         onChange={(e) => setForm({ ...form, remarks: e.target.value })}
@@ -115,13 +119,14 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
 
                             {punches.length > 0 && (
                                 <>
+                                    {detail?.remarks && <p className="small text-muted">Current note: {detail.remarks}</p>}
                                     <h6 className="text-muted">Raw punches ({punches.length})</h6>
                                     <Table size="sm" className="mb-0">
                                         <tbody>
                                             {punches.map((p) => (
                                                 <tr key={p.id}>
                                                     <td>{p.punch_datetime.substring(11, 19)}</td>
-                                                    <td className="text-muted small">{p.device_serial}</td>
+                                                    <td className="text-muted small">{p.source_label}{p.device_serial && ` ${p.device_serial}`}</td>
                                                 </tr>
                                             ))}
                                         </tbody>

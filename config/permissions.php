@@ -19,7 +19,8 @@ return [
     ],
     'attendance' => [
         'label' => 'Attendance',
-        'actions' => ['view', 'create', 'edit', 'delete', 'export', 'import'],
+        // locations: see where people punched. review: accept or refuse those punches.
+        'actions' => ['view', 'create', 'edit', 'delete', 'export', 'import', 'locations', 'review'],
     ],
     'leave' => [
         'label' => 'Leave Management',

@@ -6,8 +6,11 @@ import InstallCard from '../components/pwa/InstallCard';
 import PageHeader from '../components/ui/PageHeader';
 
 const QUESTIONS = [
-    ['My attendance is missing or wrong', 'Attendance is updated when HR imports the biometric machine records, so today may not show yet. If an older day is wrong, tell HR the date and your punch times.'],
-    ['Why does a day say "Missing punch"?', 'Only one punch was recorded that day, so working hours cannot be worked out. Contact HR to correct it.'],
+    ['How do I punch in and out?', 'Open Home or Attendance and tap Punch In when you start and Punch Out when you finish. Signing in or out of Attendly does not punch you in or out.'],
+    ['When is my location recorded?', 'Only at the moment you tap Punch In or Punch Out. Attendly does not follow your location at any other time.'],
+    ['Attendly cannot get my location', 'Allow location for Attendly in your browser or phone settings and turn on GPS. If it still fails, tap Punch In or Punch Out, write the reason and send it to HR. The time counts once HR accepts it.'],
+    ['My attendance is missing or wrong', 'Punches from the biometric machine appear after HR imports them. If an older day is wrong, tell HR the date and your punch times.'],
+    ['Why does a day say "Missing punch"?', 'There is no check-out for that day, so working hours cannot be worked out. Contact HR to correct it.'],
     ['I cannot apply for leave', 'Your profile must be complete first. Open Profile to see what is missing.'],
     ['Can I cancel leave?', 'You can cancel a request while it is pending. For approved leave, ask HR or your manager.'],
     ['Where is my payslip?', 'Payslips appear under Salary once HR has finalised payroll for the month.'],

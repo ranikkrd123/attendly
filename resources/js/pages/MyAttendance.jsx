@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Modal, Spinner } from 'react-bootstrap';
-import { ChevronLeft, ChevronRight, ExclamationCircleFill, Fingerprint } from 'react-bootstrap-icons';
+import { ChevronLeft, ChevronRight, ExclamationCircleFill, Fingerprint, GeoAltFill } from 'react-bootstrap-icons';
 import api from '../api/client';
+import PunchCard from '../components/attendance/PunchCard';
 import DemoDaysNotice from '../components/attendance/DemoDaysNotice';
 import PageHeader from '../components/ui/PageHeader';
 import { errorMessage, LoadError, Loading } from '../components/ui/States';
 import { MONTHS, statusMeta } from '../utils/attendance';
 import { todayString } from '../utils/dates';
 import { clock, duration } from '../utils/format';
+import { reviewText } from '../utils/gpsAttendance';
 
 const pad = (n) => String(n).padStart(2, '0');
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -52,6 +54,8 @@ export default function MyAttendance() {
     return (
         <div className="employee-page">
             <PageHeader title="Attendance" />
+
+            {isLatest && <PunchCard onRecorded={load} />}
 
             <div className="month-picker mb-3">
                 <Button variant="light" className="border" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft /></Button>
@@ -104,7 +108,7 @@ export default function MyAttendance() {
                     </Card>
 
                     <p className="small text-muted mt-3">
-                        Attendance comes from the biometric machine and is updated when HR imports its records. If a day looks wrong, contact HR.
+                        Attendance comes from Punch In and Punch Out, and from the biometric machine once HR imports its records. If a day looks wrong, contact HR.
                     </p>
                 </>
             )}
@@ -116,13 +120,14 @@ export default function MyAttendance() {
 
 function DayDetails({ day, onClose }) {
     const [punches, setPunches] = useState(null);
+    const [sessions, setSessions] = useState([]);
     const [error, setError] = useState('');
     const meta = statusMeta(day.status);
 
     useEffect(() => {
         let current = true;
         api.get(`/attendance/my/${day.date}`)
-            .then(({ data }) => { if (current) setPunches(data.data.punches); })
+            .then(({ data }) => { if (current) { setPunches(data.data.punches); setSessions(data.data.sessions); } })
             .catch((err) => { if (current) setError(errorMessage(err, 'The punches could not be loaded.')); });
         return () => { current = false; };
     }, [day.date]);
@@ -143,7 +148,7 @@ function DayDetails({ day, onClose }) {
                 </div>
 
                 {day.missing_checkout && (
-                    <Alert variant="warning" className="small py-2"><ExclamationCircleFill className="me-2" />Only one punch is recorded, so working hours are not known.</Alert>
+                    <Alert variant="warning" className="small py-2"><ExclamationCircleFill className="me-2" />There is no check-out for this day, so working hours are not known.</Alert>
                 )}
                 {day.late_minutes > 0 && <p className="small mb-2">Late by {day.late_minutes} minutes.</p>}
                 {day.is_corrected && <p className="small mb-2">HR has corrected this day.</p>}
@@ -154,9 +159,14 @@ function DayDetails({ day, onClose }) {
                 {punches?.length === 0 && <div className="small text-muted">No punches are recorded for this day.</div>}
                 {punches?.map((p, i) => (
                     <div key={i} className="line-item">
-                        <span><Fingerprint className="me-2 text-primary" />{clock(p.time)}</span>
-                        <span className="small text-muted">{p.source}</span>
+                        <span>{p.direction ? <GeoAltFill className="me-2 text-primary" /> : <Fingerprint className="me-2 text-primary" />}{clock(p.time)}</span>
+                        <span className="small text-muted">{p.direction && `${p.direction === 'in' ? 'Punch In' : 'Punch Out'} · `}{p.source}</span>
                     </div>
+                ))}
+                {sessions.filter(reviewText).map((s) => (
+                    <Alert key={s.id} variant="info" className="small py-2 mt-3 mb-0">
+                        Phone punches at {clock(s.started)}{s.ended && ` and ${clock(s.ended)}`}: {reviewText(s)}.{s.review_note && ` ${s.review_note}`}
+                    </Alert>
                 ))}
             </Modal.Body>
         </Modal>

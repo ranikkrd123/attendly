@@ -1630,3 +1630,10 @@ a.help-card:hover { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
 }
+
+/* Punch In and Punch Out */
+.punch-button { min-height: 52px; flex: 1 1 180px; max-width: 320px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.punch-exception { border-top: 1px solid var(--hrms-border-light); padding-top: 0.75rem; margin: 0.75rem 0; }
+.gps-details { display: grid; grid-template-columns: 110px 1fr; gap: 0.25rem 0.75rem; }
+.gps-details dt { font-weight: 500; }
+.gps-details dd { margin: 0; overflow-wrap: anywhere; }

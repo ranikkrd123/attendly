@@ -34,7 +34,7 @@ class AttendanceTest extends HrmsTestCase
     {
         $id = $this->as($this->hr)->postJson('/api/attendance/daily/ensure', ['employee_id' => $this->e->id, 'date' => $date])->assertOk()->json('data.id');
 
-        return $this->as($this->hr)->putJson("/api/attendance/daily/{$id}", $body);
+        return $this->as($this->hr)->putJson("/api/attendance/daily/{$id}", $body + ['remarks' => 'Checked with the employee']);
     }
 
     private function import(array $punches): array

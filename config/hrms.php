@@ -8,6 +8,12 @@ return [
      */
     'timezone' => env('APP_TIMEZONE', 'Asia/Kolkata'),
 
+    'gps' => [
+        // Punches beyond these are still recorded and counted, but HR is asked to look at them.
+        'review_accuracy_meters' => (float) env('GPS_REVIEW_ACCURACY_METERS', 200),
+        'review_clock_seconds' => (int) env('GPS_REVIEW_CLOCK_SECONDS', 300),
+    ],
+
     'auth' => [
         // Failed logins allowed for one email from one address, and the lock time.
         'max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),

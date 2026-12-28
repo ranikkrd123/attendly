@@ -21,6 +21,7 @@ const Directory = lazy(() => import('./pages/Directory'));
 const Documents = lazy(() => import('./pages/Documents'));
 const EmployeeHome = lazy(() => import('./pages/EmployeeHome'));
 const Employees = lazy(() => import('./pages/Employees'));
+const GpsAttendance = lazy(() => import('./pages/GpsAttendance'));
 const Help = lazy(() => import('./pages/Help'));
 const Holidays = lazy(() => import('./pages/Holidays'));
 const LeaveManagement = lazy(() => import('./pages/LeaveManagement'));
@@ -72,6 +73,9 @@ export default function AppRoutes() {
 
                             <Route element={<ProtectedRoute adminOnly permission="employees.view" />}>
                                 <Route path="/employees" element={<Employees />} />
+                            </Route>
+                            <Route element={<ProtectedRoute adminOnly permission="attendance.locations" />}>
+                                <Route path="/gps-attendance" element={<GpsAttendance />} />
                             </Route>
                             <Route element={<ProtectedRoute adminOnly permission="departments.view" />}>
                                 <Route path="/departments" element={<Departments />} />

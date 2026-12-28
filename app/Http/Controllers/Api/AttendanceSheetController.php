@@ -7,6 +7,7 @@ use App\Exports\AttendanceSheetExport;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceDaily;
 use App\Models\AttendancePunch;
+use App\Models\AttendanceSession;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Services\AttendanceService;
@@ -93,8 +94,11 @@ class AttendanceSheetController extends Controller
                 ->get()
                 ->map(fn (AttendancePunch $punch) => [
                     'time' => $punch->punch_datetime->format('H:i'),
-                    'source' => $punch->source === 'import' ? 'Biometric machine' : ucfirst($punch->source),
+                    'source' => $punch->sourceLabel(),
+                    'direction' => $punch->direction,
                 ]),
+            'sessions' => AttendanceSession::where('employee_id', $employee->id)
+                ->where('work_date', $date)->orderBy('id')->get()->map->summary(),
         ]]);
     }
 
@@ -127,7 +131,8 @@ class AttendanceSheetController extends Controller
             ->whereDate('punch_datetime', $daily->attendance_date)
             ->counted()
             ->orderBy('punch_datetime')
-            ->get(['id', 'punch_datetime', 'verify_type', 'device_serial']);
+            ->get(['id', 'punch_datetime', 'verify_type', 'device_serial', 'source', 'direction'])
+            ->each(fn (AttendancePunch $punch) => $punch->setAttribute('source_label', $punch->sourceLabel()));
 
         return response()->json([
             'data' => $daily,
@@ -141,8 +146,9 @@ class AttendanceSheetController extends Controller
             'check_in' => ['nullable', 'date_format:H:i'],
             'check_out' => ['nullable', 'date_format:H:i'],
             'status' => ['required', Rule::in(['present', 'absent', 'leave', 'half_day', 'holiday', 'wfh', 'weekly_off'])],
-            'remarks' => ['nullable', 'string', 'max:500'],
-        ]);
+            // Kept in the audit log with the old and new values.
+            'remarks' => ['required', 'string', 'min:3', 'max:500'],
+        ], ['remarks.required' => 'Give the reason for this correction.'], ['remarks' => 'reason']);
 
         $date = $daily->attendance_date->format('Y-m-d');
         $checkIn = isset($validated['check_in']) ? Carbon::parse("{$date} {$validated['check_in']}") : null;
@@ -165,12 +171,12 @@ class AttendanceSheetController extends Controller
                 'late_minutes' => $checkIn ? $this->attendance->calculateLateMinutes($daily->employee_id, $checkIn) : 0,
                 'missing_checkout' => $checkIn && ! $checkOut,
                 'status' => $validated['status'],
-                'remarks' => $validated['remarks'] ?? null,
+                'remarks' => $validated['remarks'],
                 'is_corrected' => true,
                 'corrected_by' => $request->user()->id,
             ]);
 
-            $this->audit->logChanges('attendance.corrected', $daily, $before, $validated['remarks'] ?? null);
+            $this->audit->logChanges('attendance.corrected', $daily, $before, $validated['remarks']);
         });
 
         return response()->json([

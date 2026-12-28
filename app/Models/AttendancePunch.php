@@ -21,6 +21,9 @@ class AttendancePunch extends Model
         'device_serial',
         'import_batch_id',
         'source',
+        'attendance_event_id',
+        'direction',
+        'is_counted',
     ];
 
     protected function casts(): array
@@ -28,13 +31,30 @@ class AttendancePunch extends Model
         return [
             // Company-local clock time, not UTC.
             'punch_datetime' => 'datetime:Y-m-d\TH:i:s',
+            'is_counted' => 'boolean',
         ];
     }
 
-    /** Punches that count: every source except those excluded as demonstration data. */
+    /** Punches that count: not excluded as demonstration data, and not waiting for or refused by HR. */
     public function scopeCounted(Builder $query): Builder
     {
-        return $query->whereNotIn('source', AttendanceSourceRule::excludedSources());
+        return $query->where('is_counted', true)->whereNotIn('source', AttendanceSourceRule::excludedSources());
+    }
+
+    /** Not from an employee's phone. Imports compare only with these, so a phone punch cannot hide a machine punch. */
+    public function scopeNotFromPhone(Builder $query): Builder
+    {
+        return $query->whereNull('attendance_event_id');
+    }
+
+    public function sourceLabel(): string
+    {
+        return match ($this->source) {
+            'import' => 'Biometric machine',
+            AttendanceEvent::GPS => 'Phone (GPS)',
+            AttendanceEvent::MANUAL => 'Accepted by HR',
+            default => ucfirst($this->source),
+        };
     }
 
     public function employee(): BelongsTo

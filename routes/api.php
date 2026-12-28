@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\DesignationController;
 use App\Http\Controllers\Api\EmployeeController;
+use App\Http\Controllers\Api\GpsAttendanceController;
 use App\Http\Controllers\Api\HolidayController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\LeaveTypeController;
@@ -55,6 +56,14 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('attendance/my', [AttendanceSheetController::class, 'myAttendance']);
     Route::get('attendance/my/{date}', [AttendanceSheetController::class, 'myDay']);
+
+    // Punch In and Punch Out, always for the signed-in employee.
+    Route::get('attendance/punch', [GpsAttendanceController::class, 'status']);
+    Route::middleware('throttle:20,1')->group(function () {
+        Route::post('attendance/punch/in', [GpsAttendanceController::class, 'punchIn']);
+        Route::post('attendance/punch/out', [GpsAttendanceController::class, 'punchOut']);
+        Route::post('attendance/punch/without-location', [GpsAttendanceController::class, 'withoutLocation']);
+    });
 
     Route::get('leave/my', [LeaveController::class, 'myLeave']);
     Route::post('leave/requests', [LeaveController::class, 'store']);
@@ -178,6 +187,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('attendance/imports/preview', [AttendanceImportController::class, 'preview'])->middleware('permission:attendance.import');
         Route::post('attendance/imports/{import}/confirm', [AttendanceImportController::class, 'confirm'])->middleware('permission:attendance.import');
 
+        Route::get('attendance/gps', [GpsAttendanceController::class, 'index'])->middleware('permission:attendance.locations');
+        Route::post('attendance/gps/{session}/review', [GpsAttendanceController::class, 'review'])->middleware('permission:attendance.review');
         Route::post('attendance/daily/ensure', [AttendanceSheetController::class, 'ensureDaily'])->middleware('permission:attendance.edit');
         Route::put('attendance/daily/{daily}', [AttendanceSheetController::class, 'updateDaily'])->middleware('permission:attendance.edit');
 

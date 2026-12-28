@@ -18,8 +18,8 @@ class SecurityHeaders
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('X-Frame-Options', 'SAMEORIGIN');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        // Nothing uses these yet. GPS attendance will need geolocation for this site.
-        $headers->set('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
+        // Only Attendly itself may ask for the location, for Punch In and Punch Out.
+        $headers->set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
 
         return $response;
     }

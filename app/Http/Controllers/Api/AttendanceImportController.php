@@ -68,7 +68,7 @@ class AttendanceImportController extends Controller
                 continue;
             }
             $datetimes = $group->pluck('punch_datetime')->all();
-            $existingCount += AttendancePunch::counted()->where('employee_id', $employee->id)
+            $existingCount += AttendancePunch::counted()->notFromPhone()->where('employee_id', $employee->id)
                 ->whereIn('punch_datetime', $datetimes)
                 ->count();
         }
@@ -165,7 +165,7 @@ class AttendanceImportController extends Controller
                 $duplicates += ($group->count() - $deduped->count());
 
                 foreach ($deduped as $row) {
-                    $exists = AttendancePunch::counted()->where('employee_id', $employee->id)
+                    $exists = AttendancePunch::counted()->notFromPhone()->where('employee_id', $employee->id)
                         ->where('punch_datetime', $row['punch_datetime'])
                         ->exists();
 
