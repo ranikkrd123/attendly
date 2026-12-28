@@ -18,7 +18,7 @@ function Get-Network([string]$ip) {
     $text = { param([long]$v) '{0}.{1}.{2}.{3}' -f [math]::Floor($v / 16777216), ([math]::Floor($v / 65536) % 256), ([math]::Floor($v / 256) % 256), ($v % 256) }
     @{
         Inside  = "$(& $text $n)/255.255.255.0"
-        Outside = "0.0.0.0-$(& $text ($n - 1))", "$(& $text ($n + 256))-255.255.255.255"
+        Outside = "0.0.0.0-$(& $text ($n - 1))", "$(& $text ($n + 256))-255.255.255.255", '::/1', '8000::/1'
     }
 }
 
