@@ -13,6 +13,7 @@ class OwnershipTest extends HrmsTestCase
 {
     private function document($employee, array $extra = []): EmployeeDocument
     {
+        Storage::fake('local');
         Storage::disk('local')->put('employee-documents/test.pdf', 'private');
 
         return EmployeeDocument::create([
