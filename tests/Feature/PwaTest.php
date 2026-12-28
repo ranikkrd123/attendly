@@ -51,4 +51,14 @@ class PwaTest extends HrmsTestCase
         }
 
     }
+
+    /** On hosting that serves the project folder, the root .htaccess decides what is reachable. */
+    public function test_the_root_htaccess_serves_the_app_files_before_it_refuses_scripts(): void
+    {
+        $rules = file_get_contents(base_path('.htaccess'));
+        $appFiles = strpos($rules, 'RewriteRule ^(sw\.js|manifest\.webmanifest|offline\.html|icons/.+)$ public/$1 [L]');
+
+        $this->assertNotFalse($appFiles);
+        $this->assertLessThan(strpos($rules, 'E=ROOTFILE:1'), $appFiles);
+    }
 }

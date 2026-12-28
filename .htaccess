@@ -16,17 +16,20 @@ Options -Indexes
     # 2. Source, private storage and tooling folders are never served
     RewriteRule ^(app|backups|bootstrap|config|database|node_modules|resources|routes|scripts|storage|test|tests|vendor)(/|$) - [F,L,NC]
 
-    # 3. Project files in the root are never served
+    # 3. The installable app: these must keep their address at the site root
+    RewriteRule ^(sw\.js|manifest\.webmanifest|offline\.html|icons/.+)$ public/$1 [L]
+
+    # 4. Project files in the root are never served
     RewriteRule ^(artisan|server\.php)$ - [F,L,NC]
     RewriteRule ^[^/]+\.(bak|config|dist|env|js|json|key|lock|log|md|pem|sh|sql|tgz|txt|xml|yaml|yml|zip|gz)$ - [E=ROOTFILE:1,NC]
     RewriteCond %{ENV:ROOTFILE} =1
     RewriteCond %{REQUEST_URI} !/robots\.txt$ [NC]
     RewriteRule ^ - [F,L]
 
-    # 4. Built assets come from public/
+    # 5. Built assets come from public/
     RewriteRule ^(build/.+|favicon\.ico|robots\.txt)$ public/$1 [L]
 
-    # 5. Everything else goes to Laravel, even if a matching file exists
+    # 6. Everything else goes to Laravel, even if a matching file exists
     RewriteRule ^index\.php$ - [L]
     RewriteRule ^ index.php [L]
 </IfModule>

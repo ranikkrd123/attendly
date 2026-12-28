@@ -28,6 +28,8 @@ rsync -a \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude 'storage/logs/*' \
+  --exclude 'storage/app/private/*' \
+  --exclude 'storage/app/public/*' \
   --exclude 'storage/framework/cache/data/*' \
   --exclude 'storage/framework/sessions/*' \
   --exclude 'storage/framework/views/*' \
