@@ -118,6 +118,10 @@ start() {
     local ip="${1:-127.0.0.1}" listen="Listen 127.0.0.1:$PORT"
     [ -f "$S/httpd.pid" ] && die "Already started. Run stop first."
     [ "$ip" = 127.0.0.1 ] || listen+=$'\n'"Listen $ip:$PORT"
+    if [ "$ip" != 127.0.0.1 ]; then
+        powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$SRC/scripts/staging-firewall.ps1")" check -Address "$ip" \
+            || die "Not started: the network isolation is not in place. See docs/staging.md."
+    fi
     "$OPENSSL" x509 -in "$W/tls/site.crt" -noout -text | grep -q "IP Address:$ip" || die "Run: cert $ip"
     sed -i "s#^APP_URL=.*#APP_URL=https://$ip:$PORT#" "$S/app/.env"
     start_db
@@ -158,8 +162,8 @@ DocumentRoot "$W/app/public"
     AllowOverride All
     Options -Indexes
     DirectoryIndex index.php
-    # This computer and private networks only
-    Require ip 127.0.0.1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+    # This computer and its own Wi-Fi network only
+    Require ip 127.0.0.1 ${ip%.*}.0/24
 </Directory>
 <FilesMatch "\.php$">
     SetHandler application/x-httpd-php

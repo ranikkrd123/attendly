@@ -26,11 +26,11 @@ The accounts and their shared password are in `attendly-staging\accounts.txt`.
 Use a trusted private network, never public Wi-Fi. No router change is needed; do not forward port 8443.
 
 1. Find this computer's Wi-Fi address with `ipconfig`, for example 192.168.1.51.
-2. In PowerShell as administrator, let devices on the same network reach the port:
+2. In PowerShell **as administrator**, from the project folder, close XAMPP to the network and open port 8443 to this Wi-Fi only:
    ```powershell
-   New-NetFirewallRule -DisplayName "Attendly staging 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -RemoteAddress LocalSubnet -Profile Any -Action Allow
+   powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 on -Address 192.168.1.51
    ```
-   Only devices on the same network can use this rule. If Windows has a Block rule for "Apache HTTP Server" on this network type, that rule wins and has to be changed first.
+   It adds three rules of its own and edits no existing rule. While they are in place, no other device can open anything on ports 80, 443, 3306 and 8000 of this computer. `start` refuses a Wi-Fi address until these rules are in place.
 3. Restart staging on that address:
    ```bash
    bash scripts/local-staging.sh stop
@@ -41,6 +41,7 @@ Use a trusted private network, never public Wi-Fi. No router change is needed; d
    - **Android:** Settings, search "CA certificate", install the file. Android warns that the network may be monitored.
    - **iPhone:** open the file, then Settings > Profile Downloaded > Install. Then Settings > General > About > Certificate Trust Settings, and turn on "Attendly Staging Test CA".
 5. Open the address in Chrome or Safari.
+6. On the phone, `http://192.168.1.51/`, `https://192.168.1.51/` and `http://192.168.1.51:8000/` must **not** open. If one does, stop staging and check the firewall.
 
 The certificate lasts 30 days and is limited to this computer's addresses. Its signing key is deleted when it is made. If the Wi-Fi address changes, repeat steps 3 and 4.
 
@@ -55,7 +56,7 @@ Then tap anything in the app. It must return to sign-in with a message.
 
 ## Clean up
 1. `bash scripts/local-staging.sh remove` stops the servers and deletes the folder.
-2. As administrator: `Remove-NetFirewallRule -DisplayName "Attendly staging 8443"`
+2. As administrator: `powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 off`. This also reopens XAMPP to the network, as before.
 3. Remove Attendly and the test certificate from each phone. On iPhone: Settings > General > VPN & Device Management.
 
 ## Phone test sheet
@@ -79,3 +80,28 @@ Write PASS or FAIL and what you saw. Emulation does not count.
 | Bottom bar, no sideways scrolling, nothing under the notch | | |
 | Offline page in flight mode, recovers when back | | |
 | Expired session returns to sign-in | | |
+
+## GPS test sheet
+Run every line four times: Android Chrome, Android installed app, iPhone Safari, iPhone installed app. Write PASS or FAIL, the time, and what you saw. Do not test beside a private address you would not want HR testers to see: staging stores the real position of the phone.
+
+Write down first: phone model, system version (Android: Settings > About phone. iPhone: Settings > General > About), browser version (Chrome: Settings > About Chrome. Safari has the iOS version).
+
+| # | Do this | Expected |
+|---|---|---|
+| 1 | Sign in, sign out, sign in | No punch and no location question |
+| 2 | Tap Punch In and allow location | "You are punched in." |
+| 3 | Move at least 50 m, tap Punch Out | "You are punched out." HR sees two different positions |
+| 4 | Double-tap Punch In quickly | One session only |
+| 5 | Signed in on a second device, tap Punch In there too | Refused: already punched in |
+| 6 | Block location for the site, tap Punch In | Clear message, nothing recorded, "Send to HR" offered |
+| 7 | Send to HR with a reason | Waits for HR; the day counts only after HR accepts |
+| 8 | Turn off the phone's location service, tap Punch In | Clear message, nothing recorded |
+| 9 | Outdoors with precise location | Accuracy below 200 m, no accuracy flag |
+| 10 | Turn off precise location for the browser or app, punch | Accuracy above 200 m, flagged for HR, position kept |
+| 11 | Flight mode with the page open | Punching is unavailable and says why; works again when back online |
+| 12 | Turn on flight mode directly after tapping Punch Out, then go online and try again | Punch recorded once |
+| 13 | Clear the sessions on this computer (see above), tap Punch In | Returns to sign-in, nothing recorded |
+| 14 | As hr@staging.invalid open GPS attendance | Positions, accuracy and flags are right; accept and refuse work with a reason |
+| 15 | As maya (manager) | Times visible, positions not |
+
+Precise location: Android, Settings > Apps > Chrome > Permissions > Location > Use precise location. iPhone, Settings > Privacy & Security > Location Services > Safari Websites (or the browser used) > Precise Location.
