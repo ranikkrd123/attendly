@@ -374,7 +374,7 @@ export default function Settings() {
                             <Card.Body>
                                 <h6 className="hrms-card-title mb-1">Email (SMTP)</h6>
                                 <p className="text-muted small mb-3">
-                                    Configure outgoing mail for password resets and notifications.
+                                    For reference only. Password resets and notifications are sent with the MAIL_ settings in the server&apos;s .env file, not these.
                                     {hasSmtpPassword && ' Leave password blank to keep the existing one.'}
                                 </p>
                                 <Form onSubmit={saveEmail}>
