@@ -14,6 +14,12 @@ class PeriodLockService
         return PayrollRun::where('month', $month)->where('year', $year)->where('status', 'locked')->exists();
     }
 
+    /** Like isLocked(), but waits for a payroll lock running at the same moment. Call inside a transaction. */
+    public function isLockedNow(CarbonInterface $date): bool
+    {
+        return (bool) PayrollRun::where('month', $date->month)->where('year', $date->year)->sharedLock()->first()?->isLocked();
+    }
+
     /** @return array<string, true> locked months keyed as 'Y-m' */
     public function lockedMonths(): array
     {

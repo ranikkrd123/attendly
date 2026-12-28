@@ -26,6 +26,12 @@ class Shift extends Model
         ];
     }
 
+    /** A night shift, such as 22:00 to 06:00. */
+    public function crossesMidnight(): bool
+    {
+        return $this->end_time !== null && $this->end_time < $this->start_time;
+    }
+
     public function employees(): HasMany
     {
         return $this->hasMany(Employee::class);

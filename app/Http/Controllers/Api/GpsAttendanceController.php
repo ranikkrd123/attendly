@@ -9,6 +9,7 @@ use App\Models\AttendanceSession;
 use App\Models\Employee;
 use App\Services\GpsAttendanceService;
 use App\Support\BusinessTime;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -115,6 +116,7 @@ class GpsAttendanceController extends Controller
             'message' => match (true) {
                 isset($data['location_problem']) => 'Sent to HR. It counts once they accept it.',
                 $type === AttendanceEvent::IN => 'You are punched in.',
+                in_array('too_long', $result['session']->flags ?? [], true) => 'Punch Out recorded, but too long after your Punch In to count. HR will check the day.',
                 default => 'You are punched out.',
             },
             'data' => $this->state($employee->fresh()),
@@ -137,8 +139,11 @@ class GpsAttendanceController extends Controller
             'today' => $today->format('Y-m-d'),
             'can_punch' => $employee->status === 'active' && $employee->isEmployedOn($today),
             'open' => $this->gps->openSession($employee)?->summary(),
+            // Today's, and a night shift that is still open or ended today.
             'sessions' => AttendanceSession::where('employee_id', $employee->id)
-                ->where('work_date', $today->format('Y-m-d'))->orderBy('id')->get()->map->summary(),
+                ->where(fn ($q) => $q->where('work_date', $today->format('Y-m-d'))
+                    ->orWhereNotNull('active_key')
+                    ->orWhere('ended_at', '>=', Carbon::parse($today->format('Y-m-d'), BusinessTime::timezone())->utc()))->orderBy('id')->get()->map->summary(),
         ];
     }
 

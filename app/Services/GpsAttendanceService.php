@@ -18,11 +18,14 @@ use Illuminate\Support\Facades\DB;
  * Each tap is stored once as an event, and as a row in attendance_punches, so the day is
  * worked out by the same AttendanceService that handles the biometric machine. The server's
  * clock decides every time. A tap without a location does not count until HR accepts it.
+ *
+ * A session belongs to the day it started on, or, on a night shift, to the evening the shift
+ * began. A Punch Out after midnight therefore counts for that day.
  */
 class GpsAttendanceService
 {
     /** Flags that only inform HR. "no_location" is different: it stops the punch from counting. */
-    public const FLAGS = ['no_location', 'low_accuracy', 'clock_difference', 'on_leave', 'crossed_midnight', 'no_punch_out'];
+    public const FLAGS = ['no_location', 'low_accuracy', 'clock_difference', 'on_leave', 'crossed_midnight', 'no_punch_out', 'too_long', 'month_locked'];
 
     public function __construct(
         private readonly AttendanceService $attendance,
@@ -45,7 +48,7 @@ class GpsAttendanceService
         // Three attempts: the database may break a deadlock by cancelling one side.
         return DB::transaction(function () use ($employee, $user, $type, $data, $ip, $userAgent) {
             // Taps by the same person take turns here, so everything read below is current.
-            $employee = Employee::lockForUpdate()->findOrFail($employee->id);
+            $employee = Employee::with('shift')->lockForUpdate()->findOrFail($employee->id);
 
             $earlier = AttendanceEvent::where('employee_id', $employee->id)
                 ->where('idempotency_key', $data['idempotency_key'])->first();
@@ -68,7 +71,7 @@ class GpsAttendanceService
             $open = $this->openSession($employee);
             $session = $type === AttendanceEvent::IN
                 ? $this->start($employee, $open, $now, $today)
-                : $this->finish($open, $now, $today);
+                : $this->finish($open, $now, $today, $employee);
 
             $event = AttendanceEvent::create([
                 'attendance_session_id' => $session->id,
@@ -160,7 +163,7 @@ class GpsAttendanceService
     {
         if ($open) {
             abort_unless(
-                $open->isFromEarlierDay(), 409,
+                $open->isFromEarlierDay() || $open->isTooLong($now), 409,
                 'You are already punched in since '.BusinessTime::local($open->started_at)->format('g:i A').'.',
             );
 
@@ -169,13 +172,26 @@ class GpsAttendanceService
             $this->flag($open, ['no_punch_out']);
         }
 
+        $day = $this->shiftDay($employee, $now, $today);
+        $this->periods->assertOpen([$day]);
+
         return AttendanceSession::create([
-            'employee_id' => $employee->id, 'work_date' => $today->format('Y-m-d'), 'status' => AttendanceSession::OPEN,
+            'employee_id' => $employee->id, 'work_date' => $day->format('Y-m-d'), 'status' => AttendanceSession::OPEN,
             'active_key' => $employee->id, 'started_at' => $now, 'review_status' => 'none', 'flags' => [],
         ]);
     }
 
-    private function finish(?AttendanceSession $open, Carbon $now, Carbon $today): AttendanceSession
+    /** Someone on a night shift who punches in after midnight is still on yesterday's shift. */
+    private function shiftDay(Employee $employee, Carbon $now, Carbon $today): Carbon
+    {
+        $yesterday = $today->copy()->subDay();
+
+        return $employee->shift?->crossesMidnight()
+            && BusinessTime::local($now)->format('H:i:s') < $employee->shift->end_time
+            && $employee->isEmployedOn($yesterday) ? $yesterday : $today;
+    }
+
+    private function finish(?AttendanceSession $open, Carbon $now, Carbon $today, Employee $employee): AttendanceSession
     {
         abort_unless($open !== null, 409, 'You are not punched in, so there is nothing to punch out of.');
 
@@ -184,9 +200,13 @@ class GpsAttendanceService
             'worked_minutes' => (int) $open->started_at->diffInMinutes($now),
         ]);
 
-        if (! $open->work_date->isSameDay($today)) {
-            $this->flag($open, ['crossed_midnight']);
-        }
+        // Expected on a night shift. Otherwise the time counts and HR is asked to look.
+        $overnight = ! $open->work_date->isSameDay($today);
+        $this->flag($open, array_keys(array_filter([
+            'crossed_midnight' => $overnight && ! $employee->shift?->crossesMidnight(),
+            'too_long' => $open->isTooLong(),
+            'month_locked' => $overnight && $this->periods->isLockedNow($open->work_date),
+        ])));
 
         return $open;
     }
@@ -224,9 +244,11 @@ class GpsAttendanceService
     {
         $at = BusinessTime::local($event->recorded_at);
 
-        // The day calculation works by date. A Punch Out after midnight would mark the
-        // next day as present, so it stays on the session for HR instead.
-        if ($at->format('Y-m-d') !== $session->work_date->format('Y-m-d')) {
+        $day = $session->work_date->format('Y-m-d');
+
+        // A forgotten Punch Out must not become a day of 20 hours, and a month with locked
+        // payroll must not change. The event and the session keep the time for HR.
+        if ($event->type === AttendanceEvent::OUT && array_intersect(['too_long', 'month_locked'], $session->flags ?? [])) {
             return false;
         }
 
@@ -242,6 +264,7 @@ class GpsAttendanceService
             'employee_id' => $employee->id,
             'machine_user_id' => $employee->employee_code,
             'punch_datetime' => $at->format('Y-m-d H:i:s'),
+            'work_date' => $at->format('Y-m-d') === $day ? null : $day,
             'source' => $event->source,
             'attendance_event_id' => $event->id,
             'direction' => $event->type,

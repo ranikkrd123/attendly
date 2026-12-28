@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\Notification;
+use App\Models\Shift;
 use App\Models\User;
 use App\Services\AttendanceService;
 use App\Services\PayrollService;
@@ -377,15 +378,106 @@ class GpsAttendanceTest extends HrmsTestCase
         $this->assertDay('2026-07-15', '10:20', '18:20', 480);
     }
 
-    public function test_a_punch_out_after_midnight_does_not_mark_the_next_day(): void
+    public function test_a_punch_out_after_midnight_counts_for_the_day_the_session_started(): void
     {
-        $this->gps('in', '2026-07-15 14:00')->assertCreated();
-        $this->gps('out', '2026-07-16 00:30')->assertCreated();
+        $this->gps('in', '2026-07-15 22:00')->assertCreated();
+        $this->at('2026-07-16 05:00');
+        $this->as($this->e->user)->getJson('/api/attendance/punch')->assertJsonPath('data.open.status', 'open')->assertJsonPath('data.sessions.0.is_open', true);
+        $this->gps('out', '2026-07-16 06:00')->assertCreated()->assertJsonPath('data.sessions.0.ended', '06:00');
 
         $session = AttendanceSession::sole();
-        $this->assertSame([630, ['crossed_midnight'], 'pending'], [$session->worked_minutes, $session->flags, $session->review_status]);
-        $this->assertDay('2026-07-15', '14:00', null, null);
+        $this->assertSame([480, ['crossed_midnight'], 'pending'], [$session->worked_minutes, $session->flags, $session->review_status]);
+        $this->assertDay('2026-07-15', '22:00', '06:00', 480);
+        $this->assertSame('2026-07-16', $this->day($this->e, '2026-07-15')->check_out->format('Y-m-d'));
         $this->assertNull($this->day($this->e, '2026-07-16'));
+
+        // The next night is a day of its own.
+        $this->gps('in', '2026-07-16 22:10')->assertCreated();
+        $this->gps('out', '2026-07-17 06:00')->assertCreated();
+        $this->assertDay('2026-07-15', '22:00', '06:00', 480);
+        $this->assertDay('2026-07-16', '22:10', '06:00', 470);
+        $this->assertNull($this->day($this->e, '2026-07-17'));
+
+        $this->as($this->e->user)->getJson('/api/attendance/my/2026-07-16')->assertJsonPath('data.punches.*.time', ['22:10', '06:00'])->assertJsonPath('data.punches.*.next_day', [false, true]);
+        $this->getJson('/api/attendance/my/2026-07-17')->assertJsonPath('data.punches', []);
+        $this->getJson('/api/attendance/my?month=7&year=2026')->assertJsonPath('employee.days.16.check_out_next_day', true)->assertJsonPath('employee.days.16.check_in_next_day', false);
+    }
+
+    public function test_a_session_of_sixteen_hours_counts_and_a_longer_one_is_a_forgotten_punch_out(): void
+    {
+        $this->gps('in', '2026-07-14 18:00:00')->assertCreated();
+        $this->gps('out', '2026-07-15 10:00:00')->assertCreated();
+        $this->assertDay('2026-07-14', '18:00', '10:00', 960);
+
+        $this->gps('in', '2026-07-15 18:00:00')->assertCreated();
+        $this->gps('out', '2026-07-16 10:00:01')->assertCreated()->assertJsonPath('message', 'Punch Out recorded, but too long after your Punch In to count. HR will check the day.');
+
+        $session = AttendanceSession::latest('id')->first();
+        $this->assertSame(['closed', 960, ['crossed_midnight', 'too_long'], 'pending'], [$session->status, $session->worked_minutes, $session->flags, $session->review_status]);
+        $this->assertSame(2, $session->events()->count());
+        $this->assertDay('2026-07-15', '18:00', null, null);
+        $this->assertNull($this->day($this->e, '2026-07-16'));
+    }
+
+    public function test_a_night_shift_belongs_to_the_evening_it_began(): void
+    {
+        $night = Shift::create(['name' => 'Night', 'code' => 'NIGHT', 'start_time' => '22:00:00', 'end_time' => '06:00:00', 'grace_minutes' => 15]);
+        $this->e->update(['shift_id' => $night->id]);
+
+        // A break after midnight, and a first arrival after midnight.
+        foreach ([['in', '14 22:05'], ['out', '15 01:00'], ['in', '15 02:00'], ['out', '15 06:05'], ['in', '16 00:30'], ['out', '16 06:00']] as [$type, $time]) {
+            $this->gps($type, "2026-07-{$time}")->assertCreated();
+        }
+
+        $this->assertDay('2026-07-14', '22:05', '06:05', 480);
+        $this->assertDay('2026-07-15', '00:30', '06:00', 330);
+        $this->assertSame([0, 135], [(int) $this->day($this->e, '2026-07-14')->late_minutes, (int) $this->day($this->e, '2026-07-15')->late_minutes]);
+        $this->assertNull($this->day($this->e, '2026-07-16'));
+        $this->assertSame([[]], AttendanceSession::pluck('flags')->unique()->values()->all());
+    }
+
+    public function test_refusing_an_overnight_session_clears_only_its_own_day(): void
+    {
+        $this->gps('in', '2026-07-15 22:00')->assertCreated();
+        $this->noLocation('out', '2026-07-16 06:00')->assertCreated();
+        $this->assertDay('2026-07-15', '22:00', null, null);
+        $this->review('approved')->assertOk();
+        $this->assertDay('2026-07-15', '22:00', '06:00', 480);
+        $this->review('rejected')->assertOk();
+        $this->assertDay('2026-07-15', null, null, null, 'absent');
+        $this->assertNull($this->day($this->e, '2026-07-16'));
+    }
+
+    public function test_an_overnight_punch_out_does_not_change_a_month_with_locked_payroll(): void
+    {
+        $this->salary($this->e);
+        $this->gps('in', '2026-06-30 22:00')->assertCreated();
+        $this->at('2026-07-01 02:00');
+        $this->lockedPayroll(6, 2026);
+        $before = [DB::table('payslips')->get()->toJson(), DB::table('attendance_daily')->get()->toJson(), DB::table('attendance_punches')->get()->toJson()];
+
+        $this->gps('out', '2026-07-01 06:00')->assertCreated();
+        $this->assertSame($before, [DB::table('payslips')->get()->toJson(), DB::table('attendance_daily')->get()->toJson(), DB::table('attendance_punches')->get()->toJson()]);
+        $session = AttendanceSession::sole();
+        $this->assertSame([480, ['crossed_midnight', 'month_locked'], 'pending'], [$session->worked_minutes, $session->flags, $session->review_status]);
+    }
+
+    public function test_hr_can_correct_a_day_that_ended_after_midnight(): void
+    {
+        $this->gps('in', '2026-07-14 22:00')->assertCreated();
+        $id = $this->day($this->e, '2026-07-14')->id;
+        $this->at('2026-07-15 12:00');
+        $fix = fn (array $body, ?int $day = null) => $this->as($this->hr)->putJson('/api/attendance/daily/'.($day ?? $id), $body + ['status' => 'present', 'remarks' => 'Forgot to punch out']);
+
+        $fix(['check_in' => '22:00', 'check_out' => '06:00'])->assertJsonValidationErrors('check_out');
+        $fix(['check_in' => '09:00', 'check_out' => '09:00', 'check_out_next_day' => true])->assertJsonValidationErrors('check_out');
+        $fix(['check_in' => '22:00', 'check_out' => '06:00', 'check_out_next_day' => true])->assertOk();
+        $this->assertDay('2026-07-14', '22:00', '06:00', 480);
+        $this->assertSame('2026-07-15 06:00', $this->day($this->e, '2026-07-14')->check_out->format('Y-m-d H:i'));
+        $this->assertNull($this->day($this->e, '2026-07-15'));
+
+        $today = $this->postJson('/api/attendance/daily/ensure', ['employee_id' => $this->e->id, 'date' => '2026-07-15'])->json('data.id');
+        $fix(['check_in' => '22:00', 'check_out' => '06:00', 'check_out_next_day' => true], $today)->assertJsonValidationErrors('check_out');
     }
 
     public function test_a_forgotten_punch_out_is_shown_to_hr_and_does_not_block_the_next_day(): void

@@ -18,7 +18,7 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
     const [error, setError] = useState('');
     const [detail, setDetail] = useState(null);
     const [punches, setPunches] = useState([]);
-    const [form, setForm] = useState({ check_in: '', check_out: '', status: 'present', remarks: '' });
+    const [form, setForm] = useState({ check_in: '', check_out: '', check_in_next_day: false, check_out_next_day: false, status: 'present', remarks: '' });
 
     useEffect(() => {
         if (!dailyId) return;
@@ -27,7 +27,11 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
             .then(({ data }) => {
                 setDetail(data.data);
                 setPunches(data.punches);
+                const date = data.data.attendance_date.substring(0, 10);
+                const nextDay = (time) => !!time && time.substring(0, 10) > date;
                 setForm({
+                    check_in_next_day: nextDay(data.data.check_in),
+                    check_out_next_day: nextDay(data.data.check_out),
                     check_in: data.data.check_in ? data.data.check_in.substring(11, 16) : '',
                     check_out: data.data.check_out ? data.data.check_out.substring(11, 16) : '',
                     status: data.data.status,
@@ -82,6 +86,7 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                                         value={form.check_in}
                                         onChange={(e) => setForm({ ...form, check_in: e.target.value })}
                                     />
+                                    <NextDay field="check_in_next_day" form={form} setForm={setForm} />
                                 </Col>
                                 <Col xs={6}>
                                     <Form.Label>Check Out</Form.Label>
@@ -90,6 +95,7 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                                         value={form.check_out}
                                         onChange={(e) => setForm({ ...form, check_out: e.target.value })}
                                     />
+                                    <NextDay field="check_out_next_day" form={form} setForm={setForm} />
                                 </Col>
                                 <Col xs={12}>
                                     <Form.Label>Status</Form.Label>
@@ -125,7 +131,7 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                                         <tbody>
                                             {punches.map((p) => (
                                                 <tr key={p.id}>
-                                                    <td>{p.punch_datetime.substring(11, 19)}</td>
+                                                    <td>{p.punch_datetime.substring(11, 19)}{p.punch_datetime.substring(0, 10) > detail.attendance_date.substring(0, 10) && ' (+1 day)'}</td>
                                                     <td className="text-muted small">{p.source_label}{p.device_serial && ` ${p.device_serial}`}</td>
                                                 </tr>
                                             ))}
@@ -144,5 +150,15 @@ export default function CorrectionModal({ dailyId, onClose, onSaved }) {
                 </Modal.Footer>
             </Form>
         </Modal>
+    );
+}
+
+/** The time was after midnight, at the end of a shift that began on this day. */
+function NextDay({ field, form, setForm }) {
+    return (
+        <Form.Check
+            type="checkbox" id={field} className="small mt-1" label="Next day"
+            checked={form[field]} onChange={(e) => setForm({ ...form, [field]: e.target.checked })}
+        />
     );
 }

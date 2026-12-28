@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +18,7 @@ class AttendancePunch extends Model
         'employee_id',
         'machine_user_id',
         'punch_datetime',
+        'work_date',
         'verify_type',
         'work_code',
         'device_sensor',
@@ -31,6 +35,8 @@ class AttendancePunch extends Model
         return [
             // Company-local clock time, not UTC.
             'punch_datetime' => 'datetime:Y-m-d\TH:i:s',
+            // Set only when the shift day is not the punch's own date.
+            'work_date' => DateOnly::class,
             'is_counted' => 'boolean',
         ];
     }
@@ -45,6 +51,21 @@ class AttendancePunch extends Model
     public function scopeNotFromPhone(Builder $query): Builder
     {
         return $query->whereNull('attendance_event_id');
+    }
+
+    /** The punches of one shift day, including those made after midnight. */
+    public function scopeOnDay(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $date = Carbon::parse($date)->format('Y-m-d');
+
+        return $query->where(fn (Builder $q) => $q
+            ->where('work_date', $date)
+            ->orWhere(fn (Builder $own) => $own->whereNull('work_date')->whereDate('punch_datetime', $date)));
+    }
+
+    public function isNextDay(): bool
+    {
+        return $this->work_date !== null && ! $this->work_date->isSameDay($this->punch_datetime);
     }
 
     public function sourceLabel(): string

@@ -181,8 +181,9 @@ function Today({ today, date }) {
             <div className="time-grid">
                 <Time label="First punch" value={clock(today.check_in)} />
                 <Time label="Last punch" value={clock(today.check_out)} />
-                <Time label="Hours" value={duration(today.work_minutes)} />
+                <Time label="First to last punch" value={duration(today.work_minutes)} />
             </div>
+            {today.work_minutes !== null && <div className="small text-muted mt-2">Breaks are not deducted.</div>}
             {today.missing_checkout && <div className="small text-muted mt-2">No check-out yet today.</div>}
             {waiting && (
                 <div className="small text-muted mt-2">

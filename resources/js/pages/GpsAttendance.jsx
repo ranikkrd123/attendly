@@ -112,7 +112,7 @@ export default function GpsAttendance() {
                 <Card className="data-card">
                     <Table responsive hover className="align-middle mb-0">
                         <thead>
-                            <tr><th>Date</th><th>Employee</th><th>Punch In</th><th>Punch Out</th><th>Hours</th><th>Machine</th><th>Status</th><th /></tr>
+                            <tr><th>Date</th><th>Employee</th><th>Punch In</th><th>Punch Out</th><th>Session time</th><th>Machine</th><th>Status</th><th /></tr>
                         </thead>
                         <tbody>
                             {data.data.map((s) => (
@@ -218,8 +218,10 @@ function SessionModal({ session, onClose, onCorrect, canReview, onReviewed }) {
                         </Col>
                     ))}
                 </Row>
-                {session.machine_punches.length > 0 && <p className="mt-3 mb-0">Biometric machine that day: {session.machine_punches.map(clock).join(', ')}. The day runs from the first punch to the last, from either source.</p>}
-                {session.flags.includes('crossed_midnight') && <Alert variant="warning" className="mt-3 mb-0 small">The Punch Out was after midnight, so the day has no check-out. Correct the day if the time should count.</Alert>}
+                {session.machine_punches.length > 0 && <p className="mt-3 mb-0">Biometric machine that day: {session.machine_punches.map(clock).join(', ')}. The day runs from the first punch to the last, from either source. Breaks are not deducted.</p>}
+                {session.flags.includes('crossed_midnight') && <p className="mt-3 mb-0">The Punch Out was after midnight. It counts for {formatDate(session.work_date)}, the day the session started.</p>}
+                {session.flags.includes('too_long') && <Alert variant="warning" className="mt-3 mb-0 small">The Punch Out came too long after the Punch In, so it was probably forgotten. It is kept but does not count. Correct the day with the real time.</Alert>}
+                {session.flags.includes('month_locked') && <Alert variant="warning" className="mt-3 mb-0 small">Payroll for that month was already locked, so the Punch Out does not change the day. Use a payroll adjustment if needed.</Alert>}
                 {session.review_note && <p className="mt-3 mb-0">{session.reviewed_by || 'HR'}: {session.review_note}</p>}
                 <p className="small text-muted mt-3 mb-0">A phone's location can be faked. Treat it as supporting information, not as proof.</p>
 

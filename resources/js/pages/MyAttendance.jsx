@@ -8,7 +8,7 @@ import PageHeader from '../components/ui/PageHeader';
 import { errorMessage, LoadError, Loading } from '../components/ui/States';
 import { MONTHS, statusMeta } from '../utils/attendance';
 import { todayString } from '../utils/dates';
-import { clock, duration } from '../utils/format';
+import { clock, duration, shiftClock } from '../utils/format';
 import { reviewText } from '../utils/gpsAttendance';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -93,9 +93,9 @@ export default function MyAttendance() {
                                     <span className="flex-grow-1 min-w-0">
                                         {day.check_in ? (
                                             <>
-                                                <span className="d-block fw-medium">{clock(day.check_in)} – {clock(day.check_out)}</span>
+                                                <span className="d-block fw-medium">{shiftClock(day.check_in, day.check_in_next_day)} – {shiftClock(day.check_out, day.check_out_next_day)}</span>
                                                 <span className="d-block small text-muted">
-                                                    {day.missing_checkout ? <span className="text-danger">Missing punch</span> : duration(day.work_minutes)}
+                                                    {day.missing_checkout ? <span className="text-danger">Missing punch</span> : `${duration(day.work_minutes)} from first to last punch`}
                                                     {day.late_minutes > 0 && ` · ${day.late_minutes} min late`}
                                                 </span>
                                             </>
@@ -142,13 +142,14 @@ function DayDetails({ day, onClose }) {
                 {day.holiday_name && <span className="ms-2">{day.holiday_name}</span>}
 
                 <div className="time-grid my-3">
-                    <div><div className="small text-muted">First punch</div><div className="fw-semibold">{clock(day.check_in)}</div></div>
-                    <div><div className="small text-muted">Last punch</div><div className="fw-semibold">{clock(day.check_out)}</div></div>
-                    <div><div className="small text-muted">Hours</div><div className="fw-semibold">{duration(day.work_minutes)}</div></div>
+                    <div><div className="small text-muted">First punch</div><div className="fw-semibold">{shiftClock(day.check_in, day.check_in_next_day)}</div></div>
+                    <div><div className="small text-muted">Last punch</div><div className="fw-semibold">{shiftClock(day.check_out, day.check_out_next_day)}</div></div>
+                    <div><div className="small text-muted">First to last punch</div><div className="fw-semibold">{duration(day.work_minutes)}</div></div>
                 </div>
+                {day.work_minutes > 0 && <p className="small text-muted mb-2">Breaks are not deducted.</p>}
 
                 {day.missing_checkout && (
-                    <Alert variant="warning" className="small py-2"><ExclamationCircleFill className="me-2" />There is no check-out for this day, so working hours are not known.</Alert>
+                    <Alert variant="warning" className="small py-2"><ExclamationCircleFill className="me-2" />There is no check-out for this day, so the time between first and last punch is not known.</Alert>
                 )}
                 {day.late_minutes > 0 && <p className="small mb-2">Late by {day.late_minutes} minutes.</p>}
                 {day.is_corrected && <p className="small mb-2">HR has corrected this day.</p>}
@@ -159,7 +160,7 @@ function DayDetails({ day, onClose }) {
                 {punches?.length === 0 && <div className="small text-muted">No punches are recorded for this day.</div>}
                 {punches?.map((p, i) => (
                     <div key={i} className="line-item">
-                        <span>{p.direction ? <GeoAltFill className="me-2 text-primary" /> : <Fingerprint className="me-2 text-primary" />}{clock(p.time)}</span>
+                        <span>{p.direction ? <GeoAltFill className="me-2 text-primary" /> : <Fingerprint className="me-2 text-primary" />}{shiftClock(p.time, p.next_day)}</span>
                         <span className="small text-muted">{p.direction && `${p.direction === 'in' ? 'Punch In' : 'Punch Out'} · `}{p.source}</span>
                     </div>
                 ))}

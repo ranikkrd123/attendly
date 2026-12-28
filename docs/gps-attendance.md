@@ -7,7 +7,16 @@ Employees punch in and out from Attendly on their phone. It works from anywhere:
 2. The Punch In and its Punch Out form one row in `attendance_sessions`. A unique key allows one open session per employee.
 3. Each event adds one row to `attendance_punches`, next to the machine's punches. `AttendanceService::rebuildDaily()` works out the day from both. No second calculation exists.
 
-Corrections use the existing "Correct attendance" function. A reason is now required, and the audit log keeps the old and new values. There is no separate corrections table.
+## First to last punch is not working time
+The day shows the time between the first and last punch. Breaks are not deducted, because Attendly does not record them. Pages call it "First to last punch". HR's list shows "Session time", the length of one session. Payroll uses the day's status, not these times.
+
+## Shift day
+`attendance_punches.work_date` holds the shift day when it differs from the punch's own date. It is empty for everything else, including every machine punch. Always select a day's punches with `AttendancePunch::onDay($date)`.
+
+Machine punches still belong to their own date. **Before anyone on the machine works past midnight, a rule is needed for which morning punches belong to the evening before.** Otherwise one night marks two days present.
+
+## Corrections
+HR can mark either time as "Next day". Corrections use the existing "Correct attendance" function. A reason is now required, and the audit log keeps the old and new values. There is no separate corrections table.
 
 ## Rules in force
 | Situation | Result |
@@ -18,9 +27,11 @@ Corrections use the existing "Correct attendance" function. A reason is now requ
 | No location | Kept, but counts only after HR accepts it |
 | Accuracy worse than 200 m, or phone clock off by more than 5 minutes | Counts, and HR is asked to look |
 | Forgotten Punch Out | Next day's Punch In still works. No time is made up; HR sees the gap |
-| Punch Out after midnight | Closes the session but does not touch either day's hours. HR decides |
+| Punch Out after midnight | Counts for the day the session started. HR is asked to look, unless the employee is on a night shift |
+| More than 16 hours between Punch In and Punch Out | Treated as a forgotten Punch Out: kept, does not count, HR sets the time. `GPS_MAX_SESSION_HOURS` |
+| Punch In after midnight on a night shift (end time earlier than start time) | Belongs to the shift that began the evening before |
 | Day already corrected by HR | Later punches are kept but do not change it |
-| Month with locked payroll | Nothing in it can change |
+| Month with locked payroll | Nothing in it can change. An overnight Punch Out is kept and shown to HR |
 | Own attendance | Somebody else must review it |
 
 ## Who sees locations

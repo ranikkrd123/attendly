@@ -63,6 +63,12 @@ class AttendanceDaily extends Model
         ];
     }
 
+    /** Whether check_in or check_out was after midnight, on the day after this shift day. */
+    public function isNextDay(string $field): bool
+    {
+        return $this->{$field} !== null && $this->{$field}->format('Y-m-d') > $this->attendance_date->format('Y-m-d');
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);

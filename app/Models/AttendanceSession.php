@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\DateOnly;
 use App\Support\BusinessTime;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,17 +48,28 @@ class AttendanceSession extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
-    /** Waiting for a decision, or left open on an earlier day. */
+    /** Waiting for a decision, or open for longer than a shift can last. */
     public function scopeNeedsAttention(Builder $query): Builder
     {
         return $query->where(fn (Builder $q) => $q
             ->where('review_status', 'pending')
-            ->orWhere(fn (Builder $open) => $open->where('status', self::OPEN)->where('work_date', '<', BusinessTime::todayString())));
+            ->orWhere(fn (Builder $open) => $open->where('status', self::OPEN)->where('started_at', '<', now()->subSeconds(self::maxSeconds()))));
     }
 
     public function isFromEarlierDay(): bool
     {
         return $this->work_date->lt(BusinessTime::today());
+    }
+
+    private static function maxSeconds(): int
+    {
+        return (int) round(config('hrms.gps.max_session_hours') * 3600);
+    }
+
+    /** Longer than a shift can last, so the Punch Out was forgotten. */
+    public function isTooLong(?CarbonInterface $until = null): bool
+    {
+        return $this->started_at->diffInSeconds($until ?? $this->ended_at ?? now()) > self::maxSeconds();
     }
 
     /** What the employee sees. Times are on the company's clock. */
@@ -66,9 +78,10 @@ class AttendanceSession extends Model
         return [
             'id' => $this->id,
             'work_date' => $this->work_date->format('Y-m-d'),
-            'status' => $this->status === self::OPEN && $this->isFromEarlierDay() ? self::INCOMPLETE : $this->status,
+            'status' => $this->status === self::OPEN && $this->isTooLong() ? self::INCOMPLETE : $this->status,
             'is_open' => $this->status === self::OPEN,
             'started' => BusinessTime::local($this->started_at)?->format('H:i'),
+            'started_date' => BusinessTime::local($this->started_at)?->format('Y-m-d'),
             'ended' => BusinessTime::local($this->ended_at)?->format('H:i'),
             'ended_date' => BusinessTime::local($this->ended_at)?->format('Y-m-d'),
             'worked_minutes' => $this->worked_minutes,

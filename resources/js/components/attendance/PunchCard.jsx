@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Form, Spinner } from 'react-bootstrap';
 import { BoxArrowInRight, BoxArrowRight, CheckCircleFill, GeoAltFill } from 'react-bootstrap-icons';
 import api from '../../api/client';
-import { clock, duration, formatDate } from '../../utils/format';
+import { clock, duration, formatDate, shiftClock } from '../../utils/format';
 import { reviewText } from '../../utils/gpsAttendance';
 import { captureLocation, PROBLEM_TEXT } from '../../utils/location';
 import { isStandalone, usePwa } from '../../utils/pwa';
@@ -101,7 +101,9 @@ export default function PunchCard({ onRecorded }) {
     if (!state || !state.can_punch) return null;
 
     const { open, sessions } = state;
-    const forgotten = open && open.work_date < state.today;
+    const forgotten = open?.status === 'incomplete';
+    // Within the limit, an open session from yesterday is most likely a shift that ran past midnight.
+    const overnight = open && !forgotten && open.work_date < state.today;
     const busy = step !== '';
     const button = (type, variant) => (
         <Button variant={variant} className="punch-button" disabled={busy || !online || canResend} onClick={() => punch(type)}>
@@ -115,10 +117,11 @@ export default function PunchCard({ onRecorded }) {
                 <div aria-live="polite">
                     <h2 className="hrms-card-title mb-1">
                         {!open && 'You are not punched in'}
-                        {open && !forgotten && `Punched in since ${clock(open.started)}`}
+                        {open && !forgotten && `Punched in since ${clock(open.started)}${open.started_date < state.today ? ' yesterday' : ''}`}
                         {forgotten && `No Punch Out on ${formatDate(open.work_date)}`}
                     </h2>
                     {forgotten && <p className="small mb-2">You punched in at {clock(open.started)} and did not punch out. If you are starting a new day, choose Punch In. HR will see the missing Punch Out.</p>}
+                    {overnight && <p className="small mb-2">Finishing that shift? Choose Punch Out. If you forgot to punch out and are starting a new day, choose Punch In.</p>}
                     {open && !forgotten && reviewText(open) && <p className="small text-muted mb-2">{reviewText(open)}</p>}
                     {done && <Alert variant="success" className="py-2 my-2"><CheckCircleFill className="me-2" />{done}</Alert>}
                     {error && <Alert variant="danger" className="py-2 my-2">{error}</Alert>}
@@ -126,8 +129,9 @@ export default function PunchCard({ onRecorded }) {
 
                 <div className="d-flex flex-wrap gap-2 my-2">
                     {canResend && <Button className="punch-button" disabled={busy || !online} onClick={() => send(unanswered.current)}>Try again</Button>}
-                    {!canResend && (!open || forgotten) && button('in', 'primary')}
-                    {!canResend && open && button('out', forgotten ? 'outline-primary' : 'primary')}
+                    {!canResend && open && !forgotten && button('out', 'primary')}
+                    {!canResend && (!open || forgotten || overnight) && button('in', overnight ? 'outline-primary' : 'primary')}
+                    {!canResend && forgotten && button('out', 'outline-primary')}
                 </div>
 
                 {busy && <div className="small my-2" role="status"><Spinner animation="border" size="sm" className="me-2" />{step === 'locating' ? 'Finding your location…' : 'Recording…'}</div>}
@@ -147,7 +151,7 @@ export default function PunchCard({ onRecorded }) {
 
                 {sessions.map((s) => (
                     <div className="line-item" key={s.id}>
-                        <span>{clock(s.started)} – {s.is_open ? 'now' : clock(s.ended)}</span>
+                        <span>{clock(s.started)} – {s.is_open ? 'now' : shiftClock(s.ended, s.ended_date > s.started_date)}</span>
                         <span className="small text-muted text-end">{reviewText(s) || (s.worked_minutes !== null ? duration(s.worked_minutes) : '')}</span>
                     </div>
                 ))}

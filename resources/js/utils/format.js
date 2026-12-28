@@ -33,6 +33,11 @@ export function clock(time) {
     return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
+/** A time on a shift day. "+1 day" marks a time after midnight. */
+export function shiftClock(time, nextDay) {
+    return time && nextDay ? `${clock(time)} (+1 day)` : clock(time);
+}
+
 /** 545 minutes as 9h 5m. */
 export function duration(minutes) {
     if (minutes === null || minutes === undefined) return '—';

@@ -43,7 +43,7 @@ class AttendanceService
         }
 
         $punches = AttendancePunch::where('employee_id', $employeeId)
-            ->whereDate('punch_datetime', $date)
+            ->onDay($date)
             ->counted()
             ->orderBy('punch_datetime')
             ->sharedLock()
@@ -72,7 +72,7 @@ class AttendanceService
         // Leave approved by earlier versions has no request linked to the day.
         $onLeave = $existing && ($existing->leave_request_id !== null || in_array($existing->status, ['leave', 'half_day'], true));
         $morningOff = $onLeave && ($existing->status === 'leave' || $existing->leaveRequest?->half_day_type === 'first_half');
-        $lateMinutes = $morningOff ? 0 : $this->calculateLateMinutes($employeeId, $checkIn);
+        $lateMinutes = $morningOff ? 0 : $this->calculateLateMinutes($employeeId, $checkIn, $date);
 
         $daily = $existing ?? new AttendanceDaily(['employee_id' => $employeeId, 'attendance_date' => $date]);
         $daily->fill([
@@ -123,7 +123,7 @@ class AttendanceService
     private function clearUncounted(AttendanceDaily $daily): void
     {
         $uncounted = AttendancePunch::where('employee_id', $daily->employee_id)
-            ->whereDate('punch_datetime', $daily->attendance_date)->get(['source', 'attendance_event_id']);
+            ->onDay($daily->attendance_date)->get(['source', 'attendance_event_id']);
 
         if ($uncounted->isEmpty()) {
             return;
@@ -171,9 +171,9 @@ class AttendanceService
     }
 
     /**
-     * Late minutes = minutes the check-in exceeds the shift start + grace.
+     * Late minutes = minutes the check-in exceeds the shift start + grace on the shift day.
      */
-    public function calculateLateMinutes(int $employeeId, Carbon $checkIn): int
+    public function calculateLateMinutes(int $employeeId, Carbon $checkIn, string $date): int
     {
         $employee = Employee::with('shift')->find($employeeId);
         $shift = $employee?->shift;
@@ -182,7 +182,7 @@ class AttendanceService
             return 0;
         }
 
-        $shiftStart = Carbon::parse($checkIn->format('Y-m-d').' '.$shift->start_time);
+        $shiftStart = Carbon::parse($date.' '.$shift->start_time);
         $allowedStart = $shiftStart->copy()->addMinutes((int) $shift->grace_minutes);
 
         if ($checkIn->greaterThan($allowedStart)) {

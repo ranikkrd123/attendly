@@ -182,7 +182,7 @@ export default function AttendanceSheet() {
                                             const cell = emp.days[d];
                                             const meta = statusMeta(cell?.status);
                                             const title = cell?.check_in
-                                                ? `${cell.check_in}${cell.check_out ? ' - ' + cell.check_out : ' (no checkout)'}${cell.late_minutes ? ' · late ' + cell.late_minutes + 'm' : ''}`
+                                                ? `${cell.check_in}${cell.check_in_next_day ? ' (+1 day)' : ''}${cell.check_out ? ' - ' + cell.check_out + (cell.check_out_next_day ? ' (+1 day)' : '') : ' (no checkout)'}${cell.late_minutes ? ' · late ' + cell.late_minutes + 'm' : ''}`
                                                 : meta.label;
                                             return (
                                                 <td

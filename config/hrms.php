@@ -12,6 +12,8 @@ return [
         // Punches beyond these are still recorded and counted, but HR is asked to look at them.
         'review_accuracy_meters' => (float) env('GPS_REVIEW_ACCURACY_METERS', 200),
         'review_clock_seconds' => (int) env('GPS_REVIEW_CLOCK_SECONDS', 300),
+        // A session longer than this is a forgotten Punch Out, not a long shift.
+        'max_session_hours' => (float) env('GPS_MAX_SESSION_HOURS', 16),
     ],
 
     'auth' => [

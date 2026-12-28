@@ -88,12 +88,13 @@ class AttendanceSheetController extends Controller
         return response()->json(['data' => [
             'date' => $date,
             'punches' => AttendancePunch::where('employee_id', $employee->id)
-                ->whereDate('punch_datetime', $date)
+                ->onDay($date)
                 ->counted()
                 ->orderBy('punch_datetime')
                 ->get()
                 ->map(fn (AttendancePunch $punch) => [
                     'time' => $punch->punch_datetime->format('H:i'),
+                    'next_day' => $punch->isNextDay(),
                     'source' => $punch->sourceLabel(),
                     'direction' => $punch->direction,
                 ]),
@@ -128,7 +129,7 @@ class AttendanceSheetController extends Controller
         $daily->load('employee:id,employee_code,first_name,last_name');
 
         $punches = AttendancePunch::where('employee_id', $daily->employee_id)
-            ->whereDate('punch_datetime', $daily->attendance_date)
+            ->onDay($daily->attendance_date)
             ->counted()
             ->orderBy('punch_datetime')
             ->get(['id', 'punch_datetime', 'verify_type', 'device_serial', 'source', 'direction'])
@@ -145,17 +146,32 @@ class AttendanceSheetController extends Controller
         $validated = $request->validate([
             'check_in' => ['nullable', 'date_format:H:i'],
             'check_out' => ['nullable', 'date_format:H:i'],
+            // The time was after midnight, on the day after the shift day.
+            'check_in_next_day' => ['nullable', 'boolean'],
+            'check_out_next_day' => ['nullable', 'boolean'],
             'status' => ['required', Rule::in(['present', 'absent', 'leave', 'half_day', 'holiday', 'wfh', 'weekly_off'])],
             // Kept in the audit log with the old and new values.
             'remarks' => ['required', 'string', 'min:3', 'max:500'],
         ], ['remarks.required' => 'Give the reason for this correction.'], ['remarks' => 'reason']);
 
         $date = $daily->attendance_date->format('Y-m-d');
-        $checkIn = isset($validated['check_in']) ? Carbon::parse("{$date} {$validated['check_in']}") : null;
-        $checkOut = isset($validated['check_out']) ? Carbon::parse("{$date} {$validated['check_out']}") : null;
+        $at = fn (string $field) => isset($validated[$field])
+            ? Carbon::parse("{$date} {$validated[$field]}")->addDays($request->boolean("{$field}_next_day") ? 1 : 0)
+            : null;
+        [$checkIn, $checkOut] = [$at('check_in'), $at('check_out')];
+
+        foreach (['check_in' => $checkIn, 'check_out' => $checkOut] as $field => $time) {
+            if ($time && $request->boolean("{$field}_next_day") && $time->format('Y-m-d H:i') > BusinessTime::now()->format('Y-m-d H:i')) {
+                throw ValidationException::withMessages([$field => ['This time on the next day has not happened yet.']]);
+            }
+        }
 
         if ($checkIn && $checkOut && $checkOut->lte($checkIn)) {
-            throw ValidationException::withMessages(['check_out' => ['Check-out must be after check-in.']]);
+            throw ValidationException::withMessages(['check_out' => ['Check-out must be after check-in. If the shift ended after midnight, choose "next day".']]);
+        }
+
+        if ($checkIn && $checkOut && $checkIn->diffInMinutes($checkOut) >= 1440) {
+            throw ValidationException::withMessages(['check_out' => ['Check-out is 24 hours or more after check-in. Check the "next day" choice.']]);
         }
 
         DB::transaction(function () use ($daily, $date, $checkIn, $checkOut, $validated, $request) {
@@ -168,7 +184,7 @@ class AttendanceSheetController extends Controller
                 'check_in' => $checkIn,
                 'check_out' => $checkOut,
                 'total_work_minutes' => ($checkIn && $checkOut) ? (int) $checkIn->diffInMinutes($checkOut) : null,
-                'late_minutes' => $checkIn ? $this->attendance->calculateLateMinutes($daily->employee_id, $checkIn) : 0,
+                'late_minutes' => $checkIn ? $this->attendance->calculateLateMinutes($daily->employee_id, $checkIn, $date) : 0,
                 'missing_checkout' => $checkIn && ! $checkOut,
                 'status' => $validated['status'],
                 'remarks' => $validated['remarks'],
@@ -276,6 +292,8 @@ class AttendanceSheetController extends Controller
                         'status' => $status,
                         'check_in' => $daily->check_in?->format('H:i'),
                         'check_out' => $daily->check_out?->format('H:i'),
+                        'check_in_next_day' => $daily->isNextDay('check_in'),
+                        'check_out_next_day' => $daily->isNextDay('check_out'),
                         'work_minutes' => $daily->total_work_minutes,
                         'late_minutes' => $daily->late_minutes,
                         'missing_checkout' => $daily->missing_checkout,
