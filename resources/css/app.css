@@ -1,3 +1,4 @@
+@import '@fontsource-variable/inter';
 @import 'bootstrap/dist/css/bootstrap.min.css';
 
 /* ============================================================
@@ -80,7 +81,7 @@
 body {
     background-color: var(--hrms-bg);
     color: var(--hrms-text);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
 }
 
@@ -1468,4 +1469,164 @@ a.stat-card:hover {
     padding: 0 !important;
     min-width: auto;
     line-height: 1;
+}
+
+/* ============================================================
+   Employee self-service (phone first) and installable app
+   ============================================================ */
+.employee-page { max-width: 1100px; margin: 0 auto; }
+.min-w-0 { min-width: 0; }
+
+.home-hero {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem;
+    border-radius: var(--hrms-radius-xl);
+    background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+    color: #fff;
+}
+.home-hero-name { font-size: 1.25rem; font-weight: 700; margin: 0 0 0.15rem; overflow-wrap: anywhere; }
+.home-hero-line { font-size: 0.875rem; color: #dbeafe; }
+.home-hero .directory-avatar { background: #fff; color: var(--hrms-primary); flex-shrink: 0; }
+
+.notice-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1.1rem;
+    border-radius: var(--hrms-radius-lg);
+    background: var(--hrms-warning-bg);
+    color: var(--hrms-warning-text);
+    text-decoration: none;
+}
+.notice-row:hover { color: var(--hrms-warning-text); }
+
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; }
+.summary-figure { border-radius: var(--hrms-radius); padding: 0.75rem 0.25rem; text-align: center; }
+.summary-figure.soft-green { color: var(--hrms-success-text); }
+.summary-figure.soft-red { color: var(--hrms-danger-text); }
+.summary-figure.soft-amber { color: var(--hrms-warning-text); }
+.summary-figure.soft-blue { color: var(--hrms-info-text); }
+.summary-value { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
+.summary-label { font-size: 0.78rem; font-weight: 500; }
+
+.time-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.day-status { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+
+.line-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--hrms-border-light);
+}
+.line-item:last-child { border-bottom: 0; }
+.card-heading { min-height: 36px; }
+.card-heading h2 { margin: 0; }
+.card-link-small { font-size: 0.85rem; text-decoration: none; padding: 0.35rem 0; }
+
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.6rem; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
+.action-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.action-row .btn { flex: 1 1 auto; min-height: 44px; }
+
+.month-picker { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 360px; }
+.month-picker .btn { min-width: 44px; min-height: 44px; }
+
+.day-row,
+.notification-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    width: 100%;
+    min-height: 60px;
+    padding: 0.65rem 1rem;
+    border: 0;
+    border-bottom: 1px solid var(--hrms-border-light);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+.day-row:last-child, .notification-row:last-child { border-bottom: 0; }
+.day-row:hover, .notification-row:hover { background: var(--hrms-bg); }
+.day-row:focus-visible, .notification-row:focus-visible, .bottom-nav-link:focus-visible { outline: 2px solid var(--hrms-primary); outline-offset: -2px; }
+.day-number { display: flex; flex-direction: column; align-items: center; width: 34px; line-height: 1.25; }
+.notification-row.unread { background: var(--hrms-primary-soft); }
+.unread-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--hrms-primary); flex-shrink: 0; }
+
+.request-row { display: flex; gap: 1rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--hrms-border-light); }
+.request-row:last-child { border-bottom: 0; }
+
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+.detail-grid dt { font-size: 0.8rem; font-weight: 500; color: var(--hrms-text-muted); }
+.detail-grid dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+.empty-icon { font-size: 2.2rem; color: #9ca3af; margin-bottom: 0.75rem; }
+.contact-link { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; text-decoration: none; overflow-wrap: anywhere; }
+.install-card { border-color: var(--hrms-primary); }
+a.help-card:hover { color: #fff; }
+
+.app-status {
+    position: sticky;
+    top: 0;
+    z-index: 1090;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.55rem 1rem;
+    padding-top: calc(0.55rem + env(safe-area-inset-top));
+    font-size: 0.875rem;
+    color: #fff;
+}
+.app-status-offline { background: #92400e; }
+.app-status-update { background: var(--hrms-primary-dark); }
+
+.bottom-nav { display: none; }
+
+@media (max-width: 991.98px) {
+    .app-header { padding: env(safe-area-inset-top) 1rem 0; height: calc(var(--hrms-header-h) + env(safe-area-inset-top)); }
+    .header-icon-btn { width: 44px; height: 44px; }
+
+    .has-bottom-nav .app-content { padding: 1rem 1rem calc(84px + env(safe-area-inset-bottom)); }
+    .has-bottom-nav .bottom-nav {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 1032;
+        display: flex;
+        background: var(--hrms-surface);
+        border-top: 1px solid var(--hrms-border);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    .bottom-nav-link {
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 60px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        font-size: 0.72rem;
+        font-weight: 500;
+        color: var(--hrms-text-muted);
+        text-decoration: none;
+    }
+    .bottom-nav-link.active { color: var(--hrms-primary); font-weight: 600; }
+    .bottom-nav-icon { font-size: 1.25rem; line-height: 1; }
+}
+
+/* Below 16px, iPhones zoom the page when a field is tapped. */
+@media (max-width: 767.98px) {
+    .form-control, .form-select { font-size: 16px; }
+}
+
+@media (max-width: 379.98px) {
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
 }

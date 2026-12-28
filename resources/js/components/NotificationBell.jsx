@@ -110,6 +110,9 @@ export default function NotificationBell() {
                         </button>
                     ))
                 )}
+                <button type="button" className="dropdown-item text-center text-primary small py-2 border-top" onClick={() => navigate('/notifications')}>
+                    See all notifications
+                </button>
             </Dropdown.Menu>
         </Dropdown>
     );

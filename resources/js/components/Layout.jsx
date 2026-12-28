@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Dropdown, Form, InputGroup } from 'react-bootstrap';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Suspense, useEffect, useState } from 'react';
+import { Dropdown, Form, InputGroup, Spinner } from 'react-bootstrap';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
     List,
     Search,
@@ -17,7 +17,8 @@ import { useAuth } from '../context/AuthContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import NotificationBell from './NotificationBell';
 import EmployeeAvatar from './EmployeeAvatar';
-import { navFor } from '../navConfig';
+import ErrorBoundary from './ErrorBoundary';
+import { employeeMainNav, navFor } from '../navConfig';
 import api from '../api/client';
 
 export default function Layout() {
@@ -32,6 +33,9 @@ export default function Layout() {
             .catch(() => {});
     }, []);
 
+    const { pathname } = useLocation();
+    useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
     const nav = navFor(isAdmin, can);
     const roleLabel = user?.assigned_role?.name || (isAdmin ? 'Admin' : 'Employee');
 
@@ -45,7 +49,7 @@ export default function Layout() {
 
     return (
         <NotificationProvider>
-        <div className="app-shell">
+        <div className={`app-shell ${isAdmin ? '' : 'has-bottom-nav'}`}>
             <aside className={`app-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
                 <Link to="/dashboard" className="sidebar-brand" onClick={() => setMobileOpen(false)}>
                     <span className="brand-icon"><HddStackFill size={18} /></span>
@@ -75,11 +79,11 @@ export default function Layout() {
                     ))}
                 </div>
 
-                <div className="help-card">
+                <Link to="/help" className="help-card text-decoration-none" onClick={() => setMobileOpen(false)}>
                     <div className="help-icon"><QuestionCircleFill size={18} /></div>
                     <div className="fw-semibold">Need Help?</div>
-                    <div className="small opacity-75">Contact support team for any query.</div>
-                </div>
+                    <div className="small opacity-75">Common questions and who to contact.</div>
+                </Link>
             </aside>
 
             <div
@@ -90,23 +94,27 @@ export default function Layout() {
 
             <div className={`app-main ${collapsed ? 'collapsed' : ''}`}>
                 <header className="app-header">
-                    <button type="button" className="header-icon-btn" onClick={toggleSidebar} title="Toggle menu">
+                    <button type="button" className="header-icon-btn" onClick={toggleSidebar} title="Menu" aria-label="Menu">
                         <List size={20} />
                     </button>
 
-                    <div className="header-search d-none d-md-block">
-                        <InputGroup>
-                            <InputGroup.Text><Search size={15} /></InputGroup.Text>
-                            <Form.Control placeholder="Search employees, modules..." />
-                        </InputGroup>
-                    </div>
+                    {isAdmin && (
+                        <div className="header-search d-none d-md-block">
+                            <InputGroup>
+                                <InputGroup.Text><Search size={15} /></InputGroup.Text>
+                                <Form.Control placeholder="Search employees, modules..." />
+                            </InputGroup>
+                        </div>
+                    )}
 
                     <div className="ms-auto d-flex align-items-center gap-2">
                         <NotificationBell />
 
-                        <button type="button" className="header-icon-btn d-none d-sm-flex" title="Messages">
-                            <EnvelopeFill size={17} />
-                        </button>
+                        {isAdmin && (
+                            <button type="button" className="header-icon-btn d-none d-sm-flex" title="Messages">
+                                <EnvelopeFill size={17} />
+                            </button>
+                        )}
 
                         <Link to={isAdmin ? '/holidays' : '/my-leave'} className="header-icon-btn d-none d-sm-flex" title="Calendar">
                             <CalendarWeekFill size={17} />
@@ -149,9 +157,24 @@ export default function Layout() {
                 </header>
 
                 <main className="app-content">
-                    <Outlet />
+                    <ErrorBoundary key={pathname}>
+                        <Suspense fallback={<div className="text-center py-5"><Spinner animation="border" /></div>}>
+                            <Outlet />
+                        </Suspense>
+                    </ErrorBoundary>
                 </main>
             </div>
+
+            {!isAdmin && (
+                <nav className="bottom-nav" aria-label="Main">
+                    {employeeMainNav.map((item) => (
+                        <NavLink key={item.to} to={item.to} className={({ isActive }) => `bottom-nav-link${isActive ? ' active' : ''}`}>
+                            <span className="bottom-nav-icon">{item.icon}</span>
+                            <span>{item.label}</span>
+                        </NavLink>
+                    ))}
+                </nav>
+            )}
         </div>
         </NotificationProvider>
     );

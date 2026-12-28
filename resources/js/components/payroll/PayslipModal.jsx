@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Badge, Button, Col, Modal, Row, Spinner, Table } from 'react-bootstrap';
+import { Alert, Badge, Button, Col, Modal, Row, Spinner, Table } from 'react-bootstrap';
 import api from '../../api/client';
-import { formatINR, downloadBlob } from '../../utils/format';
+import { saveFile } from '../../utils/files';
+import { formatINR } from '../../utils/format';
 import { MONTHS } from '../../utils/attendance';
 import ClassificationBadge from './ClassificationBadge';
 
@@ -9,6 +10,7 @@ export default function PayslipModal({ payslipId, onClose }) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [downloading, setDownloading] = useState(false);
+    const [error, setError] = useState('');
 
     useEffect(() => {
         let active = true;
@@ -17,6 +19,8 @@ export default function PayslipModal({ payslipId, onClose }) {
             try {
                 const res = await api.get(`/payslips/${payslipId}`);
                 if (active) setData(res.data.data);
+            } catch {
+                if (active) setError('The payslip could not be loaded.');
             } finally {
                 if (active) setLoading(false);
             }
@@ -26,10 +30,13 @@ export default function PayslipModal({ payslipId, onClose }) {
 
     const handlePdf = async () => {
         setDownloading(true);
+        setError('');
         try {
             const emp = data.employee;
             const name = `payslip-${emp.employee_code}-${data.year}-${String(data.month).padStart(2, '0')}.pdf`;
-            await downloadBlob(api, `/payslips/${payslipId}/pdf`, name);
+            await saveFile(`/payslips/${payslipId}/pdf`, name);
+        } catch {
+            setError('The PDF could not be downloaded.');
         } finally {
             setDownloading(false);
         }
@@ -38,15 +45,16 @@ export default function PayslipModal({ payslipId, onClose }) {
     const emp = data?.employee;
 
     return (
-        <Modal show onHide={onClose} size="lg" centered>
+        <Modal show onHide={onClose} size="lg" centered scrollable fullscreen="sm-down">
             <Modal.Header closeButton>
                 <Modal.Title>
                     Payslip {data ? `— ${MONTHS[data.month - 1]} ${data.year}` : ''}
                 </Modal.Title>
             </Modal.Header>
             <Modal.Body>
+                {error && <Alert variant="danger">{error}</Alert>}
                 {loading || !data ? (
-                    <div className="text-center py-4"><Spinner animation="border" /></div>
+                    loading && <div className="text-center py-4"><Spinner animation="border" /></div>
                 ) : (
                     <>
                         <Row className="mb-3">
@@ -123,7 +131,7 @@ export default function PayslipModal({ payslipId, onClose }) {
                             </Col>
                         </Row>
 
-                        <div className="d-flex justify-content-between align-items-center mt-3 p-3 bg-light rounded">
+                        <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mt-3 p-3 bg-light rounded">
                             <span className="text-muted">
                                 Payable {data.payable_days}/{data.days_in_month} days · Present {data.present_days} ·
                                 Absent {data.absent_days} · Unpaid leave {data.unpaid_leave_days}
@@ -135,7 +143,7 @@ export default function PayslipModal({ payslipId, onClose }) {
             </Modal.Body>
             <Modal.Footer>
                 <Button variant="secondary" onClick={onClose}>Close</Button>
-                <Button variant="primary" onClick={handlePdf} disabled={loading || downloading}>
+                <Button variant="primary" onClick={handlePdf} disabled={!data || downloading}>
                     {downloading ? 'Preparing...' : 'Download PDF'}
                 </Button>
             </Modal.Footer>

@@ -73,6 +73,31 @@ class AttendanceSheetController extends Controller
         return response()->json($grid);
     }
 
+    /** One of the employee's own days, with the punches recorded for it. */
+    public function myDay(Request $request, string $date): JsonResponse
+    {
+        abort_unless(Carbon::canBeCreatedFromFormat($date, 'Y-m-d'), 404);
+
+        $employee = Employee::where('user_id', $request->user()->id)->first();
+
+        if (! $employee) {
+            return response()->json(['message' => 'No employee record linked to your account.'], 404);
+        }
+
+        return response()->json(['data' => [
+            'date' => $date,
+            'punches' => AttendancePunch::where('employee_id', $employee->id)
+                ->whereDate('punch_datetime', $date)
+                ->counted()
+                ->orderBy('punch_datetime')
+                ->get()
+                ->map(fn (AttendancePunch $punch) => [
+                    'time' => $punch->punch_datetime->format('H:i'),
+                    'source' => $punch->source === 'import' ? 'Biometric machine' : ucfirst($punch->source),
+                ]),
+        ]]);
+    }
+
     public function export(Request $request): BinaryFileResponse
     {
         $validated = $request->validate([
@@ -245,6 +270,7 @@ class AttendanceSheetController extends Controller
                         'status' => $status,
                         'check_in' => $daily->check_in?->format('H:i'),
                         'check_out' => $daily->check_out?->format('H:i'),
+                        'work_minutes' => $daily->total_work_minutes,
                         'late_minutes' => $daily->late_minutes,
                         'missing_checkout' => $daily->missing_checkout,
                         'is_corrected' => $daily->is_corrected,

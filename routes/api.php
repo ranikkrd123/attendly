@@ -54,6 +54,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/holidays', [HolidayController::class, 'index']);
 
     Route::get('attendance/my', [AttendanceSheetController::class, 'myAttendance']);
+    Route::get('attendance/my/{date}', [AttendanceSheetController::class, 'myDay']);
 
     Route::get('leave/my', [LeaveController::class, 'myLeave']);
     Route::post('leave/requests', [LeaveController::class, 'store']);

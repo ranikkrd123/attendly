@@ -46,35 +46,36 @@ export function playNotificationSound() {
     }
 }
 
-export function requestBrowserNotificationPermission() {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'default') {
-        return Promise.resolve(Notification?.permission ?? 'denied');
-    }
-
-    return Notification.requestPermission();
+/** granted, denied, default (not asked yet) or unsupported. */
+export function browserNotificationState() {
+    return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 }
 
-export function showBrowserNotification(title, body, onClick) {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+/** Call only after the user presses a button. */
+export function requestBrowserNotificationPermission() {
+    return typeof Notification === 'undefined' ? Promise.resolve('unsupported') : Notification.requestPermission();
+}
+
+/** Shown through the service worker, because Android browsers accept nothing else. */
+export async function showBrowserNotification(title, body, link) {
+    if (browserNotificationState() !== 'granted') {
         return;
     }
 
-    try {
-        const n = new Notification(title, {
-            body: body || '',
-            icon: '/favicon.ico',
-            tag: `hrms-${Date.now()}`,
-        });
+    const options = { body: body || '', icon: '/icons/icon-192.png', tag: `hrms-${Date.now()}`, data: { path: link || '/notifications' } };
 
-        if (onClick) {
-            n.onclick = () => {
-                window.focus();
-                onClick();
-                n.close();
-            };
+    try {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration) {
+            await registration.showNotification(title, options);
+            return;
         }
 
-        window.setTimeout(() => n.close(), 8000);
+        const n = new Notification(title, options);
+        n.onclick = () => {
+            window.focus();
+            window.location.href = options.data.path;
+        };
     } catch {
         /* ignore */
     }

@@ -390,6 +390,7 @@ class EmployeeController extends Controller
             'bank_ifsc' => ['nullable', 'string', 'max:15'],
             'department_id' => ['nullable', 'exists:departments,id'],
             'designation_id' => ['nullable', 'exists:designations,id'],
+            'employment_type' => ['nullable', Rule::in(Employee::EMPLOYMENT_TYPES)],
             'manager_id' => array_values(array_filter([
                 'nullable',
                 'exists:employees,id',

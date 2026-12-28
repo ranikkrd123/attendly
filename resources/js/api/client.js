@@ -17,6 +17,13 @@ localStorage.removeItem('auth_user');
 
 const PUBLIC_PAGES = ['/login', '/forgot-password', '/reset-password'];
 
+let wasSignedIn = false;
+
+/** Lets a later 401 be explained as an expired session. */
+export function markSignedIn() {
+    wasSignedIn = true;
+}
+
 export function refreshCsrf() {
     return axios.get('/sanctum/csrf-cookie', { withCredentials: true });
 }
@@ -33,7 +40,9 @@ api.interceptors.response.use(
         }
 
         if (response?.status === 401 && !PUBLIC_PAGES.includes(window.location.pathname)) {
-            window.location.href = '/login';
+            // A full page load, so nothing personal stays in memory. "replace" keeps the
+            // private page out of the Back button.
+            window.location.replace(wasSignedIn ? '/login?expired=1' : '/login');
         }
 
         return Promise.reject(error);

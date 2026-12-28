@@ -29,6 +29,7 @@ class AccessMatrixTest extends HrmsTestCase
         'GET auth/user' => self::EVERYONE, 'POST auth/logout' => self::EVERYONE, 'PUT auth/password' => self::EVERYONE,
         'GET health' => self::EVERYONE, 'GET dashboard' => self::EVERYONE, 'GET shifts' => self::EVERYONE,
         'GET leave-types' => self::EVERYONE, 'GET holidays' => self::EVERYONE, 'GET attendance/my' => self::EVERYONE,
+        'GET attendance/my/{date}' => self::EVERYONE,
         'GET leave/my' => self::EVERYONE, 'POST leave/requests' => self::EVERYONE,
         'GET payslips/my' => self::EVERYONE, 'GET notifications' => self::EVERYONE, 'GET notifications/poll' => self::EVERYONE,
         'GET notifications/unread-count' => self::EVERYONE, 'POST notifications/read-all' => self::EVERYONE,

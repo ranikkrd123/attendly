@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -64,6 +65,13 @@ class Payslip extends Model
             'earnings' => 'array',
             'deductions' => 'array',
         ];
+    }
+
+    /** What an employee may see: their own payslips from locked payroll that is not a demonstration. */
+    public function scopeVisibleToEmployee(Builder $query, Employee $employee): Builder
+    {
+        return $query->where('employee_id', $employee->id)
+            ->whereHas('payrollRun', fn ($run) => $run->where('status', 'locked')->withoutDemo());
     }
 
     protected static function booted(): void

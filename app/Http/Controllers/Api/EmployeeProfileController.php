@@ -33,7 +33,7 @@ class EmployeeProfileController extends Controller
         $this->profiles->maybeRemindIncompleteProfile($employee, $this->notifications);
 
         return response()->json([
-            'data' => $this->profiles->buildProfile($employee->fresh(['documents', 'department', 'designation'])),
+            'data' => $this->withDetails($employee, $this->profiles->buildProfile($employee->fresh(['documents', 'department', 'designation']))),
             'document_slots' => collect(config('employee_profile.document_slots', []))
                 ->map(fn ($label, $key) => ['key' => $key, 'label' => $label])
                 ->values(),
@@ -166,7 +166,21 @@ class EmployeeProfileController extends Controller
             $this->profiles->notifyProfileCompleted($employee, $profile, $this->notifications);
         }
 
-        return $profile;
+        return $this->withDetails($employee, $profile);
+    }
+
+    /** Read-only facts the employee may see about themselves. HR keeps them up to date. */
+    private function withDetails(Employee $employee, array $profile): array
+    {
+        $employee->loadMissing(['shift:id,name,start_time,end_time', 'manager:id,first_name,last_name']);
+
+        return [...$profile, 'details' => [
+            'date_of_birth' => $employee->date_of_birth?->format('Y-m-d'),
+            'joining_date' => $employee->joining_date?->format('Y-m-d'),
+            'employment_type' => $employee->employment_type,
+            'shift' => $employee->shift?->only(['name', 'start_time', 'end_time']),
+            'manager' => $employee->manager?->full_name,
+        ]];
     }
 
     private function currentEmployee(Request $request): ?Employee

@@ -3,6 +3,7 @@ import { Alert, Button, Card, Col, Row, Spinner } from 'react-bootstrap';
 import { FileEarmarkTextFill, FileEarmarkArrowDown, Folder2Open } from 'react-bootstrap-icons';
 import api from '../api/client';
 import PageHeader from '../components/ui/PageHeader';
+import { openFile, saveFile } from '../utils/files';
 import StatusPill from '../components/ui/StatusPill';
 
 const CATEGORY_LABELS = {
@@ -17,6 +18,9 @@ const CATEGORY_LABELS = {
     contract: 'Contract / Agreement',
     other: 'Other',
 };
+
+// Safe to show in a browser tab. Everything else is downloaded.
+const PREVIEWABLE = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif'];
 
 const CATEGORY_VARIANT = {
     offer_letter: 'blue',
@@ -57,28 +61,22 @@ export default function MyDocuments() {
 
     useEffect(() => { loadItems(); }, [loadItems]);
 
-    const downloadDocument = async (doc) => {
+    const getDocument = async (doc, preview) => {
         setDownloading(doc.id);
+        setError('');
         try {
-            const { data } = await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
-            const url = URL.createObjectURL(data);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = doc.original_name;
-            link.click();
-            URL.revokeObjectURL(url);
+            await (preview ? openFile : saveFile)(`/documents/${doc.id}/download`, doc.original_name);
         } catch {
-            setError('Download failed.');
+            setError('The document could not be opened. Please try again.');
         } finally {
             setDownloading(null);
         }
     };
 
     return (
-        <div>
+        <div className="employee-page">
             <PageHeader
-                title="My Documents"
-                crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'My Documents' }]}
+                title="Documents"
             />
 
             {error && <Alert variant="danger">{error}</Alert>}
@@ -127,12 +125,15 @@ export default function MyDocuments() {
                                     <div className="small text-muted mt-auto pt-2 border-top">
                                         Uploaded {fmtDate(item.created_at)} · {item.human_size}
                                     </div>
+                                    <div className="action-row mt-3">
+                                    {PREVIEWABLE.includes(item.mime_type) && (
+                                        <Button size="sm" disabled={downloading === item.id} onClick={() => getDocument(item, true)}>View</Button>
+                                    )}
                                     <Button
                                         variant="outline-primary"
                                         size="sm"
-                                        className="mt-3"
                                         disabled={downloading === item.id}
-                                        onClick={() => downloadDocument(item)}
+                                        onClick={() => getDocument(item, false)}
                                     >
                                         {downloading === item.id ? (
                                             <Spinner animation="border" size="sm" />
@@ -143,6 +144,7 @@ export default function MyDocuments() {
                                             </>
                                         )}
                                     </Button>
+                                    </div>
                                 </Card.Body>
                             </Card>
                         </Col>

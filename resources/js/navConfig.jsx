@@ -1,5 +1,8 @@
 import {
+    BellFill,
     Grid1x2Fill,
+    HouseDoorFill,
+    QuestionCircleFill,
     PeopleFill,
     ClockHistory,
     CalendarCheckFill,
@@ -17,7 +20,6 @@ import {
     ShieldLockFill,
     GearFill,
     Wallet2,
-    PersonBadgeFill,
     JournalBookmarkFill,
     PersonFill,
     KeyFill,
@@ -59,20 +61,28 @@ const adminNav = [
     },
 ];
 
+/** Shown in the bottom bar on phones and first in the side menu. */
+export const employeeMainNav = [
+    { to: '/dashboard', label: 'Home', icon: <HouseDoorFill /> },
+    { to: '/my-attendance', label: 'Attendance', icon: <ClockHistory /> },
+    { to: '/my-leave', label: 'Leave', icon: <CalendarCheckFill /> },
+    { to: '/my-payslips', label: 'Salary', icon: <CashStack /> },
+    { to: '/my-profile', label: 'Profile', icon: <PersonFill /> },
+];
+
 const employeeNav = [
+    { section: 'Main', items: employeeMainNav },
     {
-        section: 'Main',
+        section: 'More',
         items: [
-            { to: '/dashboard', label: 'Dashboard', icon: <Grid1x2Fill /> },
-            { to: '/my-attendance', label: 'My Attendance', icon: <ClockHistory /> },
-            { to: '/my-leave', label: 'My Leave', icon: <CalendarCheckFill /> },
-            { to: '/my-payslips', label: 'My Payslips', icon: <PersonBadgeFill /> },
-            { to: '/my-profile', label: 'My Profile', icon: <PersonFill /> },
+            { to: '/my-documents', label: 'Documents', icon: <FileEarmarkTextFill /> },
+            { to: '/notifications', label: 'Notifications', icon: <BellFill /> },
+            { to: '/reimbursement', label: 'Reimbursements', icon: <ReceiptCutoff />, soon: true },
             { to: '/announcements', permission: 'announcements.view', label: 'Announcements', icon: <MegaphoneFill /> },
             { to: '/notice-board', permission: 'notice_board.view', label: 'Notice Board', icon: <JournalBookmarkFill /> },
             { to: '/directory', permission: 'directory.view', label: 'Directory', icon: <Diagram3Fill /> },
             { to: '/my-assets', label: 'My Assets', icon: <LaptopFill /> },
-            { to: '/my-documents', label: 'My Documents', icon: <FileEarmarkTextFill /> },
+            { to: '/help', label: 'Help & Support', icon: <QuestionCircleFill /> },
         ],
     },
     {

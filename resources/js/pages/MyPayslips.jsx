@@ -1,107 +1,97 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Spinner, Table } from 'react-bootstrap';
+import { Alert, Button, Card, Form, Spinner } from 'react-bootstrap';
+import { CashStack, Download, FileEarmarkPdf } from 'react-bootstrap-icons';
 import api from '../api/client';
 import PayslipModal from '../components/payroll/PayslipModal';
-import { MONTHS } from '../utils/attendance';
-import { formatINR, downloadBlob } from '../utils/format';
 import PageHeader from '../components/ui/PageHeader';
+import { Empty, errorMessage, LoadError, Loading } from '../components/ui/States';
+import { MONTHS } from '../utils/attendance';
+import { openFile, saveFile } from '../utils/files';
+import { formatINR } from '../utils/format';
+
+const deductions = (p) => Number(p.fixed_deductions) + Number(p.lop_amount) + Number(p.not_employed_amount || 0);
+const fileName = (p) => `payslip-${p.year}-${String(p.month).padStart(2, '0')}.pdf`;
 
 export default function MyPayslips() {
-    const [payslips, setPayslips] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [alert, setAlert] = useState({ type: '', message: '' });
-    const [payslipId, setPayslipId] = useState(null);
-    const [downloadingId, setDownloadingId] = useState(null);
+    const [payslips, setPayslips] = useState(null);
+    const [error, setError] = useState('');
+    const [fileError, setFileError] = useState('');
+    const [year, setYear] = useState('');
+    const [openId, setOpenId] = useState(null);
+    const [busy, setBusy] = useState('');
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const { data } = await api.get('/payslips/my');
-            setPayslips(data.data);
-        } catch (err) {
-            setAlert({ type: 'danger', message: err.response?.data?.message || 'Failed to load payslips.' });
-        } finally {
-            setLoading(false);
-        }
+    const load = useCallback(() => {
+        setError('');
+        api.get('/payslips/my')
+            .then(({ data }) => setPayslips(data.data))
+            .catch((err) => setError(errorMessage(err, 'Your payslips could not be loaded.')));
     }, []);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(load, [load]);
 
-    const handleDownload = async (p) => {
-        setDownloadingId(p.id);
+    const getFile = async (kind, payslip) => {
+        setBusy(`${kind}-${payslip.id}`);
+        setFileError('');
         try {
-            const name = `payslip-${p.year}-${String(p.month).padStart(2, '0')}.pdf`;
-            await downloadBlob(api, `/payslips/${p.id}/pdf`, name);
+            await (kind === 'open' ? openFile : saveFile)(`/payslips/${payslip.id}/pdf`, fileName(payslip));
         } catch {
-            setAlert({ type: 'danger', message: 'Download failed.' });
+            setFileError('The payslip could not be opened. Please try again.');
         } finally {
-            setDownloadingId(null);
+            setBusy('');
         }
     };
 
+    const years = [...new Set((payslips || []).map((p) => p.year))];
+    const shown = (payslips || []).filter((p) => !year || p.year === Number(year));
+
     return (
-        <div>
+        <div className="employee-page">
             <PageHeader
-                title="My Payslips"
-                crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'My Payslips' }]}
+                title="Salary"
+                actions={years.length > 1 && (
+                    <Form.Select value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year">
+                        <option value="">All years</option>
+                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </Form.Select>
+                )}
             />
 
-            {alert.message && (
-                <Alert variant={alert.type} dismissible onClose={() => setAlert({ type: '', message: '' })}>
-                    {alert.message}
-                </Alert>
+            {fileError && <Alert variant="danger" dismissible onClose={() => setFileError('')}>{fileError}</Alert>}
+            {error && <LoadError message={error} onRetry={load} />}
+            {!error && !payslips && <Loading />}
+            {payslips?.length === 0 && (
+                <Empty icon={<CashStack />} title="No payslips yet">They appear here once payroll is finalised.</Empty>
             )}
 
-            <Card className="border-0 shadow-sm">
-                <Card.Body className="p-0">
-                    {loading ? (
-                        <div className="text-center py-5"><Spinner animation="border" /></div>
-                    ) : payslips.length === 0 ? (
-                        <p className="text-muted text-center py-5 mb-0">
-                            No payslips available yet. They appear here once payroll is finalised.
-                        </p>
-                    ) : (
-                        <Table responsive hover className="mb-0 align-middle">
-                            <thead className="table-light">
-                                <tr>
-                                    <th>Period</th>
-                                    <th className="text-end">Gross</th>
-                                    <th className="text-end">Deductions</th>
-                                    <th className="text-end">Net Pay</th>
-                                    <th className="text-end">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {payslips.map((p) => (
-                                    <tr key={p.id}>
-                                        <td className="fw-medium">{MONTHS[p.month - 1]} {p.year}</td>
-                                        <td className="text-end">{formatINR(p.gross_earnings)}</td>
-                                        <td className="text-end">
-                                            {formatINR(Number(p.fixed_deductions) + Number(p.lop_amount) + Number(p.not_employed_amount || 0))}
-                                        </td>
-                                        <td className="text-end fw-semibold">{formatINR(p.net_pay)}</td>
-                                        <td className="text-end">
-                                            <Button size="sm" variant="outline-primary" className="me-2" onClick={() => setPayslipId(p.id)}>
-                                                View
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="outline-secondary"
-                                                onClick={() => handleDownload(p)}
-                                                disabled={downloadingId === p.id}
-                                            >
-                                                {downloadingId === p.id ? 'Preparing...' : 'PDF'}
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </Table>
-                    )}
-                </Card.Body>
-            </Card>
+            <div className="card-grid">
+                {shown.map((p) => (
+                    <Card key={p.id} className="data-card">
+                        <Card.Body>
+                            <div className="d-flex justify-content-between align-items-start mb-3">
+                                <h2 className="h6 fw-semibold mb-0">{MONTHS[p.month - 1]} {p.year}</h2>
+                                <div className="text-end">
+                                    <div className="small text-muted">Net pay</div>
+                                    <div className="fs-5 fw-bold text-primary">{formatINR(p.net_pay)}</div>
+                                </div>
+                            </div>
+                            <div className="line-item small"><span className="text-muted">Gross earnings</span><span>{formatINR(p.gross_earnings)}</span></div>
+                            <div className="line-item small"><span className="text-muted">Deductions</span><span>{formatINR(deductions(p))}</span></div>
+                            <div className="line-item small"><span className="text-muted">Paid days</span><span>{Number(p.payable_days)} of {p.days_in_month}</span></div>
+                            <div className="action-row mt-3">
+                                <Button onClick={() => setOpenId(p.id)}>View breakdown</Button>
+                                <Button variant="outline-primary" disabled={!!busy} onClick={() => getFile('open', p)}>
+                                    {busy === `open-${p.id}` ? <Spinner size="sm" /> : <><FileEarmarkPdf className="me-1" />Open PDF</>}
+                                </Button>
+                                <Button variant="outline-primary" disabled={!!busy} onClick={() => getFile('save', p)}>
+                                    {busy === `save-${p.id}` ? <Spinner size="sm" /> : <><Download className="me-1" />Download</>}
+                                </Button>
+                            </div>
+                        </Card.Body>
+                    </Card>
+                ))}
+            </div>
 
-            {payslipId && <PayslipModal payslipId={payslipId} onClose={() => setPayslipId(null)} />}
+            {openId && <PayslipModal payslipId={openId} onClose={() => setOpenId(null)} />}
         </div>
     );
 }

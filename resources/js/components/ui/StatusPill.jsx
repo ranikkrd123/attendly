@@ -5,6 +5,7 @@ const MAP = {
     probation: { cls: 'status-blue', label: 'Probation' },
     pending: { cls: 'status-amber', label: 'Pending' },
     approved: { cls: 'status-green', label: 'Approved' },
+    cancelled: { cls: 'status-gray', label: 'Cancelled' },
     rejected: { cls: 'status-red', label: 'Rejected' },
     draft: { cls: 'status-amber', label: 'Draft' },
     locked: { cls: 'status-green', label: 'Locked' },

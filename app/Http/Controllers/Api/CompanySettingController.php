@@ -34,6 +34,8 @@ class CompanySettingController extends Controller
                 'logo_url' => $s->logo_url,
                 'currency' => $s->currency,
                 'currency_symbol' => $s->currency_symbol,
+                'support_email' => $s->email,
+                'support_phone' => $s->phone,
             ],
         ]);
     }

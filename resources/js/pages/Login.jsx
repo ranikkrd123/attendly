@@ -10,6 +10,7 @@ export default function Login() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
+    const [expired] = useState(() => new URLSearchParams(window.location.search).has('expired'));
     const [submitting, setSubmitting] = useState(false);
 
     if (isAuthenticated) {
@@ -24,7 +25,9 @@ export default function Login() {
         try {
             await login(email, password);
         } catch (err) {
-            setError(err.response?.data?.message || 'Invalid email or password.');
+            setError(err.response
+                ? err.response.data?.message || 'Invalid email or password.'
+                : 'Attendly cannot be reached. Check your internet connection.');
         } finally {
             setSubmitting(false);
         }
@@ -35,7 +38,7 @@ export default function Login() {
             <div className="auth-brand-panel d-none d-md-flex">
                 <div className="auth-brand-content">
                     <div className="auth-brand-logo"><HddStackFill size={24} /></div>
-                    <h2>Personal HRMS</h2>
+                    <h2>Attendly</h2>
                     <p>Manage attendance, leave, payroll and your entire workforce from one modern platform.</p>
                 </div>
             </div>
@@ -47,6 +50,7 @@ export default function Login() {
                         <p className="text-muted mb-0">Sign in to continue</p>
                     </div>
 
+                    {expired && !error && <Alert variant="info">Your session ended. Please sign in again.</Alert>}
                     {error && <Alert variant="danger">{error}</Alert>}
 
                     <Form onSubmit={handleSubmit}>
@@ -58,6 +62,8 @@ export default function Login() {
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
                                 autoFocus
+                                autoComplete="username"
+                                inputMode="email"
                                 placeholder="you@company.com"
                             />
                         </Form.Group>

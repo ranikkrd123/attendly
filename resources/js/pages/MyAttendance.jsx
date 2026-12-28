@@ -1,133 +1,164 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Card, Modal, Spinner } from 'react-bootstrap';
+import { ChevronLeft, ChevronRight, ExclamationCircleFill, Fingerprint } from 'react-bootstrap-icons';
 import api from '../api/client';
-import { MONTHS, STATUS_META, statusMeta } from '../utils/attendance';
+import DemoDaysNotice from '../components/attendance/DemoDaysNotice';
 import PageHeader from '../components/ui/PageHeader';
+import { errorMessage, LoadError, Loading } from '../components/ui/States';
+import { MONTHS, statusMeta } from '../utils/attendance';
+import { todayString } from '../utils/dates';
+import { clock, duration } from '../utils/format';
+
+const pad = (n) => String(n).padStart(2, '0');
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function MyAttendance() {
-    const now = new Date();
-    const [month, setMonth] = useState(7);
-    const [year, setYear] = useState(2025);
+    const today = todayString();
+    const [thisYear, thisMonth] = today.split('-').map(Number);
+    const [period, setPeriod] = useState({ year: thisYear, month: thisMonth });
     const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [alert, setAlert] = useState({ type: '', message: '' });
+    const [error, setError] = useState('');
+    const [openDay, setOpenDay] = useState(null);
+    const { year, month } = period;
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setAlert({ type: '', message: '' });
-        try {
-            const res = await api.get('/attendance/my', { params: { month, year } });
-            setData(res.data);
-        } catch (err) {
-            setAlert({ type: 'danger', message: err.response?.data?.message || 'Failed to load attendance.' });
-            setData(null);
-        } finally {
-            setLoading(false);
-        }
+    const load = useCallback(() => {
+        let current = true;
+        setData(null);
+        setError('');
+        api.get('/attendance/my', { params: { month, year } })
+            .then((response) => { if (current) setData(response.data); })
+            .catch((err) => { if (current) setError(errorMessage(err, 'Your attendance could not be loaded.')); });
+
+        // A slow reply for an earlier month must not replace the one now shown.
+        return () => { current = false; };
     }, [month, year]);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(load, [load]);
+
+    const move = (step) => {
+        const next = new Date(year, month - 1 + step, 1);
+        setPeriod({ year: next.getFullYear(), month: next.getMonth() + 1 });
+    };
+    const isLatest = year === thisYear && month === thisMonth;
 
     const employee = data?.employee;
-    const dayNumbers = useMemo(
-        () => (data ? Array.from({ length: data.days_in_month }, (_, i) => i + 1) : []),
-        [data]
-    );
-    const years = [2024, 2025, 2026, 2027];
+    const days = employee
+        ? Array.from({ length: data.days_in_month }, (_, i) => i + 1)
+            .map((d) => ({ date: `${year}-${pad(month)}-${pad(d)}`, number: d, ...employee.days[d] }))
+            .filter((d) => d.date <= today && d.status)
+            .reverse()
+        : [];
 
     return (
-        <div>
-            <PageHeader
-                title="My Attendance"
-                crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'My Attendance' }]}
-            />
+        <div className="employee-page">
+            <PageHeader title="Attendance" />
 
-            {alert.message && <Alert variant={alert.type}>{alert.message}</Alert>}
+            <div className="month-picker mb-3">
+                <Button variant="light" className="border" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft /></Button>
+                <div className="fw-semibold" aria-live="polite">{MONTHS[month - 1]} {year}</div>
+                <Button variant="light" className="border" onClick={() => move(1)} disabled={isLatest} aria-label="Next month"><ChevronRight /></Button>
+            </div>
 
-            <Card className="border-0 shadow-sm mb-3">
-                <Card.Body>
-                    <Row className="g-2 align-items-end">
-                        <Col md={4}>
-                            <Form.Label className="small text-muted mb-1">Month</Form.Label>
-                            <Form.Select value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-                                {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                            </Form.Select>
-                        </Col>
-                        <Col md={3}>
-                            <Form.Label className="small text-muted mb-1">Year</Form.Label>
-                            <Form.Select value={year} onChange={(e) => setYear(Number(e.target.value))}>
-                                {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                            </Form.Select>
-                        </Col>
-                    </Row>
-                </Card.Body>
-            </Card>
+            {error && <LoadError message={error} onRetry={load} />}
+            {!error && !data && <Loading />}
 
-            {loading ? (
-                <div className="text-center py-5"><Spinner animation="border" /></div>
-            ) : employee ? (
+            {employee && (
                 <>
-                    <Row className="g-3 mb-3">
-                        <Col md={3}><SummaryBox label="Present" value={employee.summary.present} variant="success" /></Col>
-                        <Col md={3}><SummaryBox label="Absent" value={employee.summary.absent} variant="danger" /></Col>
-                        <Col md={3}><SummaryBox label="Leave" value={employee.summary.leave + employee.summary.half_day} variant="warning" /></Col>
-                        <Col md={3}><SummaryBox label="Late days" value={employee.summary.late} variant="secondary" /></Col>
-                    </Row>
+                    <DemoDaysNotice count={data.demo_days_excluded} />
 
-                    <Card className="border-0 shadow-sm">
-                        <Card.Body className="p-0" style={{ overflowX: 'auto' }}>
-                            <table className="table table-bordered mb-0 text-center" style={{ fontSize: '0.8rem' }}>
-                                <thead className="table-light">
-                                    <tr>
-                                        {dayNumbers.map((d) => <th key={d} className="p-1" style={{ minWidth: 34 }}>{d}</th>)}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        {dayNumbers.map((d) => {
-                                            const cell = employee.days[d];
-                                            const meta = statusMeta(cell?.status);
-                                            const title = cell?.check_in
-                                                ? `${cell.check_in}${cell.check_out ? ' - ' + cell.check_out : ''}`
-                                                : meta.label;
-                                            return (
-                                                <td key={d} title={title} style={{ background: meta.bg, color: meta.color, fontWeight: 600 }}>
-                                                    {meta.code}
-                                                </td>
-                                            );
-                                        })}
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </Card.Body>
-                    </Card>
-
-                    <div className="d-flex flex-wrap gap-3 mt-3">
-                        {Object.entries(STATUS_META).map(([key, meta]) => (
-                            <span key={key} className="d-inline-flex align-items-center gap-1 small">
-                                <span style={{
-                                    background: meta.bg, color: meta.color, padding: '0 6px',
-                                    borderRadius: 4, fontWeight: 600, minWidth: 26, textAlign: 'center',
-                                }}>{meta.code}</span>
-                                {meta.label}
-                            </span>
+                    <div className="summary-grid mb-3">
+                        {[['Present', employee.summary.present + employee.summary.wfh, 'green'], ['Absent', employee.summary.absent, 'red'],
+                            ['Leave', employee.summary.leave + employee.summary.half_day, 'amber'], ['Late', employee.summary.late, 'blue']].map(([label, value, tone]) => (
+                            <div key={label} className={`summary-figure soft-${tone}`}>
+                                <div className="summary-value">{value}</div>
+                                <div className="summary-label">{label}</div>
+                            </div>
                         ))}
                     </div>
+
+                    <Card className="data-card">
+                        {days.length === 0 && <Card.Body className="text-center text-muted py-5">No attendance to show for this month.</Card.Body>}
+                        {days.map((day) => {
+                            const meta = statusMeta(day.status);
+                            return (
+                                <button type="button" key={day.date} className="day-row" onClick={() => setOpenDay(day)}>
+                                    <span className="day-number">
+                                        <span className="fw-bold">{day.number}</span>
+                                        <span className="small text-muted">{WEEKDAYS[new Date(year, month - 1, day.number).getDay()]}</span>
+                                    </span>
+                                    <span className="flex-grow-1 min-w-0">
+                                        {day.check_in ? (
+                                            <>
+                                                <span className="d-block fw-medium">{clock(day.check_in)} – {clock(day.check_out)}</span>
+                                                <span className="d-block small text-muted">
+                                                    {day.missing_checkout ? <span className="text-danger">Missing punch</span> : duration(day.work_minutes)}
+                                                    {day.late_minutes > 0 && ` · ${day.late_minutes} min late`}
+                                                </span>
+                                            </>
+                                        ) : <span className="text-muted">{day.holiday_name || (day.status === 'absent' ? 'No punches' : '')}</span>}
+                                    </span>
+                                    <span className="day-status" style={{ background: meta.bg, color: meta.color }}>{day.status === 'pending' ? 'Not recorded yet' : meta.label}</span>
+                                </button>
+                            );
+                        })}
+                    </Card>
+
+                    <p className="small text-muted mt-3">
+                        Attendance comes from the biometric machine and is updated when HR imports its records. If a day looks wrong, contact HR.
+                    </p>
                 </>
-            ) : (
-                <p className="text-muted">No attendance data available.</p>
             )}
+
+            {openDay && <DayDetails day={openDay} onClose={() => setOpenDay(null)} />}
         </div>
     );
 }
 
-function SummaryBox({ label, value, variant }) {
+function DayDetails({ day, onClose }) {
+    const [punches, setPunches] = useState(null);
+    const [error, setError] = useState('');
+    const meta = statusMeta(day.status);
+
+    useEffect(() => {
+        let current = true;
+        api.get(`/attendance/my/${day.date}`)
+            .then(({ data }) => { if (current) setPunches(data.data.punches); })
+            .catch((err) => { if (current) setError(errorMessage(err, 'The punches could not be loaded.')); });
+        return () => { current = false; };
+    }, [day.date]);
+
+    const title = new Date(`${day.date}T00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
     return (
-        <Card className="border-0 shadow-sm">
-            <Card.Body className="text-center">
-                <div className={`fs-3 fw-bold text-${variant}`}>{value}</div>
-                <div className="text-muted">{label}</div>
-            </Card.Body>
-        </Card>
+        <Modal show onHide={onClose} centered>
+            <Modal.Header closeButton><Modal.Title className="h6">{title}</Modal.Title></Modal.Header>
+            <Modal.Body>
+                <span className="day-status" style={{ background: meta.bg, color: meta.color }}>{day.status === 'pending' ? 'Not recorded yet' : meta.label}</span>
+                {day.holiday_name && <span className="ms-2">{day.holiday_name}</span>}
+
+                <div className="time-grid my-3">
+                    <div><div className="small text-muted">First punch</div><div className="fw-semibold">{clock(day.check_in)}</div></div>
+                    <div><div className="small text-muted">Last punch</div><div className="fw-semibold">{clock(day.check_out)}</div></div>
+                    <div><div className="small text-muted">Hours</div><div className="fw-semibold">{duration(day.work_minutes)}</div></div>
+                </div>
+
+                {day.missing_checkout && (
+                    <Alert variant="warning" className="small py-2"><ExclamationCircleFill className="me-2" />Only one punch is recorded, so working hours are not known.</Alert>
+                )}
+                {day.late_minutes > 0 && <p className="small mb-2">Late by {day.late_minutes} minutes.</p>}
+                {day.is_corrected && <p className="small mb-2">HR has corrected this day.</p>}
+
+                <h3 className="h6 mt-3">Recorded punches</h3>
+                {error && <div className="small text-danger">{error}</div>}
+                {!error && !punches && <Spinner animation="border" size="sm" />}
+                {punches?.length === 0 && <div className="small text-muted">No punches are recorded for this day.</div>}
+                {punches?.map((p, i) => (
+                    <div key={i} className="line-item">
+                        <span><Fingerprint className="me-2 text-primary" />{clock(p.time)}</span>
+                        <span className="small text-muted">{p.source}</span>
+                    </div>
+                ))}
+            </Modal.Body>
+        </Modal>
     );
 }

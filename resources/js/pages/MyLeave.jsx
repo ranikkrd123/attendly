@@ -9,20 +9,15 @@ import {
     Modal,
     Row,
     Spinner,
-    Table,
 } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
 import ConfirmModal from '../components/ConfirmModal';
 import PageHeader from '../components/ui/PageHeader';
+import StatusPill from '../components/ui/StatusPill';
 import { useNotifications } from '../context/NotificationContext';
 
-const STATUS_BADGE = {
-    pending: 'warning',
-    approved: 'success',
-    rejected: 'danger',
-    cancelled: 'secondary',
-};
+const FILTERS = ['all', 'pending', 'approved', 'rejected', 'cancelled'];
 
 const emptyForm = {
     leave_type_id: '',
@@ -59,6 +54,8 @@ export default function MyLeave() {
     const [formError, setFormError] = useState('');
     const [cancelTarget, setCancelTarget] = useState(null);
     const [cancelling, setCancelling] = useState(false);
+    const [filter, setFilter] = useState('all');
+    const shownRequests = requests.filter((r) => filter === 'all' || r.status === filter);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -150,10 +147,9 @@ export default function MyLeave() {
     }
 
     return (
-        <div>
+        <div className="employee-page">
             <PageHeader
-                title="My Leave"
-                crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'My Leave' }]}
+                title="Leave"
                 actions={(
                     <Button
                         variant="primary"
@@ -185,7 +181,7 @@ export default function MyLeave() {
                 {balances.map((b) => {
                     const remaining = Number(b.total_days) - Number(b.used_days);
                     return (
-                        <Col key={b.id} md={3} sm={6}>
+                        <Col xs={6} key={b.id} md={3} sm={6}>
                             <Card className="border-0 shadow-sm h-100">
                                 <Card.Body>
                                     <div className="d-flex justify-content-between align-items-start">
@@ -214,46 +210,48 @@ export default function MyLeave() {
             </Row>
 
             <Card className="border-0 shadow-sm">
-                <Card.Header className="bg-white fw-medium">My Requests</Card.Header>
+                <Card.Header className="bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span className="fw-medium">My requests</span>
+                    {requests.length > 0 && (
+                        <Form.Select size="sm" className="w-auto" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show requests">
+                            {FILTERS.map((f) => <option key={f} value={f}>{f[0].toUpperCase() + f.slice(1)}</option>)}
+                        </Form.Select>
+                    )}
+                </Card.Header>
                 <Card.Body className="p-0">
                     {requests.length === 0 ? (
                         <p className="text-muted text-center py-5 mb-0">No leave requests yet.</p>
                     ) : (
-                        <Table responsive hover className="mb-0 align-middle">
-                            <thead className="table-light">
-                                <tr>
-                                    <th>Type</th>
-                                    <th>Period</th>
-                                    <th>Days</th>
-                                    <th>Reason</th>
-                                    <th>Status</th>
-                                    <th>Remarks</th>
-                                    <th />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {requests.map((r) => (
-                                    <tr key={r.id}>
-                                        <td>{r.leave_type?.code || r.leave_type?.name}</td>
-                                        <td>{formatRange(r.from_date, r.to_date, r.is_half_day, r.half_day_type)}</td>
-                                        <td>{r.days}</td>
-                                        <td className="text-muted" style={{ maxWidth: 220 }}>{r.reason || '—'}</td>
-                                        <td><Badge bg={STATUS_BADGE[r.status]}>{r.status}</Badge></td>
-                                        <td className="text-muted">{r.cancel_reason || r.admin_remarks || '—'}</td>
-                                        <td className="text-end">
-                                            {r.status === 'pending' && (
+                        <div>
+                            {shownRequests.length === 0 && <p className="text-muted text-center py-4 mb-0">No {filter} requests.</p>}
+                            {shownRequests.map((r) => (
+                                <div className="request-row" key={r.id}>
+                                    <div className="flex-grow-1 min-w-0">
+                                        <div className="fw-semibold">{r.leave_type?.name || r.leave_type?.code}</div>
+                                        <div className="small">
+                                            {formatRange(r.from_date, r.to_date, r.is_half_day, r.half_day_type)} · {Number(r.days)} day{Number(r.days) === 1 ? '' : 's'}
+                                        </div>
+                                        {r.reason && <div className="small text-muted text-break">{r.reason}</div>}
+                                        {(r.cancel_reason || r.admin_remarks) && (
+                                            <div className="small text-muted text-break">Remarks: {r.cancel_reason || r.admin_remarks}</div>
+                                        )}
+                                    </div>
+                                    <div className="text-end flex-shrink-0">
+                                        <StatusPill status={r.status} />
+                                        {r.status === 'pending' && (
+                                            <div className="mt-2">
                                                 <Button size="sm" variant="outline-danger" onClick={() => setCancelTarget(r)}>Cancel</Button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </Table>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
                     )}
                 </Card.Body>
             </Card>
 
-            <Modal show={showModal} onHide={() => setShowModal(false)} centered>
+            <Modal show={showModal} onHide={() => setShowModal(false)} centered fullscreen="sm-down">
                 <Form onSubmit={handleSubmit}>
                     <Modal.Header closeButton>
                         <Modal.Title>Apply for Leave</Modal.Title>

@@ -1,18 +1,28 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import api, { refreshCsrf } from '../api/client';
+import api, { markSignedIn, refreshCsrf } from '../api/client';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [unreachable, setUnreachable] = useState(false);
 
-    useEffect(() => {
+    const loadUser = () => {
+        setLoading(true);
+        setUnreachable(false);
         api.get('/auth/user')
             .then(({ data }) => setUser(data.user))
-            .catch(() => setUser(null))
+            .catch((error) => {
+                setUser(null);
+                // Without a 401 the server has not said that this person is signed out.
+                setUnreachable(error.response?.status !== 401);
+            })
             .finally(() => setLoading(false));
-    }, []);
+    };
+
+    useEffect(loadUser, []);
+    useEffect(() => { if (user) markSignedIn(); }, [user]);
 
     const login = async (email, password) => {
         await refreshCsrf();
@@ -25,7 +35,7 @@ export function AuthProvider({ children }) {
     const logout = async () => {
         // Only show the login page once the server has really ended the session.
         await api.post('/auth/logout');
-        window.location.href = '/login';
+        window.location.replace('/login');
     };
 
     const refreshUser = async () => {
@@ -38,6 +48,8 @@ export function AuthProvider({ children }) {
         () => ({
             user,
             loading,
+            unreachable,
+            retry: loadUser,
             isAuthenticated: !!user,
             isAdmin: user?.role === 'admin',
             // Hides what the user cannot use. The server checks every request itself.
@@ -46,7 +58,7 @@ export function AuthProvider({ children }) {
             logout,
             refreshUser,
         }),
-        [user, loading]
+        [user, loading, unreachable]
     );
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

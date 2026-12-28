@@ -192,11 +192,11 @@ class AuthController extends Controller
 
         $status = Password::broker($request->boolean('invitation') ? 'invitations' : 'users')->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            function (User $user, string $password) {
+            function (User $user, string $password) use ($request) {
                 $user->forceFill(['password' => Hash::make($password), 'password_reset_required_at' => null, 'invited_at' => null])->save();
                 $this->access->revokeAll($user);
                 $this->access->cancelPasswordLinks($user);
-                $this->audit->log('auth.password_reset', $user, actor: $user);
+                $this->audit->log($request->boolean('invitation') ? 'auth.account_activated' : 'auth.password_reset', $user, actor: $user);
 
                 event(new PasswordReset($user));
             }

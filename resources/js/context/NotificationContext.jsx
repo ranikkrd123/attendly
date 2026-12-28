@@ -7,12 +7,12 @@ import NotificationToasts from '../components/NotificationToasts';
 import {
     isNotificationSoundEnabled,
     playNotificationSound,
-    requestBrowserNotificationPermission,
     setNotificationSoundEnabled,
     showBrowserNotification,
 } from '../utils/notificationSound';
 
 const POLL_INTERVAL_MS = 8000;
+const ON_PHONE = window.matchMedia('(pointer: coarse)').matches;
 
 const NotificationContext = createContext(null);
 
@@ -48,11 +48,7 @@ export function NotificationProvider({ children }) {
 
         newItems.forEach((n) => {
             if (document.hidden) {
-                showBrowserNotification(n.title, n.body, () => {
-                    if (n.link) {
-                        window.location.href = n.link;
-                    }
-                });
+                showBrowserNotification(n.title, n.body, n.link);
             }
         });
     }, []);
@@ -163,15 +159,22 @@ export function NotificationProvider({ children }) {
             return undefined;
         }
 
-        requestBrowserNotificationPermission();
         poll(true);
 
-        pollRef.current = window.setInterval(() => poll(false), POLL_INTERVAL_MS);
+        pollRef.current = window.setInterval(() => {
+            // On a phone, polling in the background would drain the battery and keep the session open.
+            if (!(document.hidden && ON_PHONE)) poll(false);
+        }, POLL_INTERVAL_MS);
+
+        // Coming back also shows at once if the session has ended.
+        const onVisible = () => { if (!document.hidden) poll(false); };
+        document.addEventListener('visibilitychange', onVisible);
 
         return () => {
             if (pollRef.current) {
                 window.clearInterval(pollRef.current);
             }
+            document.removeEventListener('visibilitychange', onVisible);
         };
     }, [isAuthenticated, poll]);
 

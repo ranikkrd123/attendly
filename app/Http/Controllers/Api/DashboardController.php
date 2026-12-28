@@ -296,7 +296,7 @@ class DashboardController extends Controller
             return response()->json(['message' => 'No employee record linked to your account.'], 404);
         }
 
-        $employee->loadMissing(['shift', 'documents']);
+        $employee->loadMissing(['shift', 'documents', 'department:id,name', 'designation:id,name']);
 
         $this->profiles->maybeRemindIncompleteProfile($employee, $this->notifications);
         $profile = $this->profiles->calculate($employee);
@@ -319,6 +319,7 @@ class DashboardController extends Controller
         $absent = 0;
         $leave = 0;
         $lateDays = 0;
+        $status = null;
 
         for ($date = $monthStart->copy(); $date->lte($today); $date->addDay()) {
             $key = $date->format('Y-m-d');
@@ -369,7 +370,24 @@ class DashboardController extends Controller
             'employee' => [
                 'name' => trim($employee->first_name.' '.($employee->last_name ?? '')),
                 'employee_code' => $employee->employee_code,
+                'id' => $employee->id,
+                'department' => $employee->department?->name,
+                'designation' => $employee->designation?->name,
+                'has_profile_photo' => $employee->hasProfilePhoto(),
             ],
+            // The loop above ends on today. Recorded attendance only: nothing is worked out for a missing punch.
+            'today_attendance' => [
+                'status' => $status,
+                'check_in' => $record?->check_in?->format('H:i'),
+                'check_out' => $record?->check_out?->format('H:i'),
+                'work_minutes' => $record?->total_work_minutes,
+                'late_minutes' => $record?->late_minutes,
+                'missing_checkout' => (bool) $record?->missing_checkout,
+                'shift' => $employee->shift?->only(['name', 'start_time', 'end_time']),
+            ],
+            'latest_payslip' => Payslip::visibleToEmployee($employee)
+                ->orderByDesc('year')->orderByDesc('month')
+                ->first(['id', 'month', 'year', 'net_pay']),
             'month_summary' => [
                 'present' => $present,
                 'absent' => $absent,

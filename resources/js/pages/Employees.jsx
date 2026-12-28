@@ -50,6 +50,7 @@ const emptyForm = {
     bank_ifsc: '',
     department_id: '',
     designation_id: '',
+    employment_type: '',
     manager_id: '',
     shift_id: '',
     joining_date: '',
@@ -198,6 +199,7 @@ export default function Employees() {
             bank_ifsc: item.bank_ifsc || '',
             department_id: item.department_id || '',
             designation_id: item.designation_id || '',
+            employment_type: item.employment_type || '',
             manager_id: item.manager_id || '',
             shift_id: item.shift_id || '',
             joining_date: joiningDate,
@@ -540,6 +542,7 @@ export default function Employees() {
                             <Col xs={6}><div className="text-muted">Phone</div><div className="fw-medium">{viewing.phone || '—'}</div></Col>
                             <Col xs={6}><div className="text-muted">WhatsApp</div><div className="fw-medium">{viewing.whatsapp_phone || '—'}</div></Col>
                             <Col xs={6}><div className="text-muted">Joining Date</div><div className="fw-medium">{fmtDate(viewing.joining_date)}</div></Col>
+                            <Col xs={6}><div className="text-muted">Employment Type</div><div className="fw-medium text-capitalize">{viewing.employment_type || '—'}</div></Col>
                             <Col xs={6}><div className="text-muted">Date of Birth</div><div className="fw-medium">{fmtDate(viewing.date_of_birth)}</div></Col>
                             {viewing.profile && (
                                 <>
@@ -659,6 +662,13 @@ export default function Employees() {
                                         }
                                     }}
                                 />
+                            </Col>
+                            <Col md={4}>
+                                <Form.Label>Employment Type</Form.Label>
+                                <Form.Select value={form.employment_type} onChange={(e) => setForm({ ...form, employment_type: e.target.value })}>
+                                    <option value="">Not set</option>
+                                    {['Permanent', 'Contract', 'Intern', 'Temporary'].map((t) => <option key={t} value={t.toLowerCase()}>{t}</option>)}
+                                </Form.Select>
                             </Col>
                             <Col md={4}>
                                 <Form.Label>Department</Form.Label>

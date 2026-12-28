@@ -24,8 +24,7 @@ class PayslipController extends Controller
         }
 
         $payslips = Payslip::with('payrollRun:id,status')
-            ->where('employee_id', $employee->id)
-            ->whereHas('payrollRun', fn ($q) => $q->where('status', 'locked')->withoutDemo())
+            ->visibleToEmployee($employee)
             ->orderByDesc('year')
             ->orderByDesc('month')
             ->get();
@@ -79,11 +78,9 @@ class PayslipController extends Controller
             return;
         }
 
-        $ownsPayslip = Employee::where('user_id', $user->id)
-            ->where('id', $payslip->employee_id)
-            ->exists();
+        $employee = Employee::where('user_id', $user->id)->first();
 
-        // Employees may only see their own payslips from locked runs.
-        abort_unless($ownsPayslip && $payslip->payrollRun?->status === 'locked', 403, 'Unauthorized.');
+        // The same rule as the list, so a payslip that is not listed cannot be opened by its address.
+        abort_unless($employee && Payslip::whereKey($payslip->id)->visibleToEmployee($employee)->exists(), 403, 'Unauthorized.');
     }
 }

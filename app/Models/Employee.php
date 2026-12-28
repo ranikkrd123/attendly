@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Employee extends Model
 {
+    public const EMPLOYMENT_TYPES = ['permanent', 'contract', 'intern', 'temporary'];
+
     protected $fillable = [
         'user_id',
         'employee_code',
@@ -26,6 +28,7 @@ class Employee extends Model
         'bank_ifsc',
         'department_id',
         'designation_id',
+        'employment_type',
         'manager_id',
         'shift_id',
         'joining_date',

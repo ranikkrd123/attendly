@@ -27,6 +27,25 @@ import EmployeeAvatar from '../components/EmployeeAvatar';
 import { useNotifications } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
 import { invalidateEmployeePhoto } from '../utils/employeePhoto';
+import { saveFile } from '../utils/files';
+import { clock, formatDate } from '../utils/format';
+
+function detailRows({ employee, details }) {
+    const type = details.employment_type;
+    const { shift } = details;
+
+    return [
+        ['Employee code', employee.employee_code],
+        ['Full name', employee.name],
+        ['Date of birth', details.date_of_birth && formatDate(details.date_of_birth)],
+        ['Department', employee.department],
+        ['Designation', employee.designation],
+        ['Employment type', type && type[0].toUpperCase() + type.slice(1)],
+        ['Joining date', details.joining_date && formatDate(details.joining_date)],
+        ['Shift', shift && `${shift.name}, ${clock(shift.start_time)} to ${clock(shift.end_time)}`],
+        ['Reporting manager', details.manager],
+    ];
+}
 
 function formatBytes(bytes) {
     if (!bytes) return '0 B';
@@ -258,27 +277,19 @@ export default function MyProfile() {
 
     const viewExistingDoc = async (item) => {
         setAlert({ type: '', message: '' });
+        const path = `/profile/documents/${item.key}/download`;
         try {
-            const { data } = await api.get(`/profile/documents/${item.key}/download`, {
-                responseType: 'blob',
-            });
-            const url = URL.createObjectURL(data);
-            const isImage = item.document?.is_image || item.key === 'profile_photo';
-
-            if (isImage) {
+            if (item.document?.is_image || item.key === 'profile_photo') {
+                const { data } = await api.get(path, { responseType: 'blob' });
                 setViewingDoc({
                     label: item.label,
-                    previewUrl: url,
+                    previewUrl: URL.createObjectURL(data),
                     isImage: true,
                     isPhoto: item.key === 'profile_photo',
                     fileName: item.document?.original_name,
                 });
             } else {
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = item.document?.original_name || `${item.key}.pdf`;
-                link.click();
-                URL.revokeObjectURL(url);
+                await saveFile(path, item.document?.original_name || `${item.key}.pdf`);
             }
         } catch {
             setAlert({ type: 'danger', message: 'Failed to open document.' });
@@ -370,10 +381,9 @@ export default function MyProfile() {
     const hasProfilePhoto = profile.items.some((i) => i.key === 'profile_photo' && i.complete);
 
     return (
-        <div>
+        <div className="employee-page">
             <PageHeader
-                title="My Profile"
-                crumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'My Profile' }]}
+                title="Profile"
             />
 
             {alert.message && (
@@ -435,6 +445,21 @@ export default function MyProfile() {
                     {' '}{missingItems.map((i) => i.label).join(', ')}.
                 </Alert>
             )}
+
+            <Card className="data-card mb-4">
+                <Card.Body>
+                    <h2 className="h6 text-secondary mb-3">Personal and employment details</h2>
+                    <dl className="detail-grid mb-0">
+                        {detailRows(profile).map(([label, value]) => (
+                            <div key={label}>
+                                <dt>{label}</dt>
+                                <dd>{value || 'Not added yet'}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                    <div className="small text-muted mt-3">HR keeps these details. Contact HR if something is wrong.</div>
+                </Card.Body>
+            </Card>
 
             <Card className="data-card mb-4">
                 <Card.Body>

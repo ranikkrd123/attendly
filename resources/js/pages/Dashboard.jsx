@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Card, Col, ProgressBar, Row, Spinner } from 'react-bootstrap';
+import { Alert, Card, Col, Row, Spinner } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import {
     PeopleFill,
@@ -13,7 +13,6 @@ import {
     MegaphoneFill,
     CalendarPlusFill,
     FileEarmarkTextFill,
-    PersonBadgeFill,
     BarChartFill,
     CalendarEventFill,
 } from 'react-bootstrap-icons';
@@ -35,6 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import { PALETTE } from '../components/reports/reportColors';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 import { formatINR } from '../utils/format';
+import EmployeeHome from './EmployeeHome';
 
 const money = (n) => {
     const v = Number(n || 0);
@@ -340,119 +340,6 @@ function AdminDashboard({ data }) {
 
 /* ---------------- Employee ---------------- */
 
-function EmployeeDashboard({ data }) {
-    const m = data.month_summary;
-    const profile = data.profile;
-    return (
-        <>
-            {profile && !profile.is_complete && (
-                <Alert variant="warning" className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-                    <div className="flex-grow-1">
-                        <div className="fw-semibold mb-1">Complete your profile — currently {profile.percent}%</div>
-                        <div className="small mb-2">
-                            Upload Aadhaar, PAN, qualification, profile photo, and contact details to reach 100%.
-                        </div>
-                        <ProgressBar now={profile.percent} variant="warning" style={{ height: 8, maxWidth: 320 }} />
-                    </div>
-                    <Link to="/my-profile" className="btn btn-warning btn-sm fw-semibold">Complete profile</Link>
-                </Alert>
-            )}
-
-            {profile?.is_complete && (
-                <Alert variant="success" className="mb-4 py-2">
-                    <CheckCircleFill className="me-2" />Your employee profile is 100% complete.
-                </Alert>
-            )}
-
-            <Row className="g-3 mb-4">
-                <Col xl={3} md={6}>
-                    <StatCard icon={<CheckCircleFill />} colorClass="soft-green" label="Present (This Month)" value={m.present} to="/my-attendance" />
-                </Col>
-                <Col xl={3} md={6}>
-                    <StatCard icon={<XCircleFill />} colorClass="soft-red" label="Absent (This Month)" value={m.absent} to="/my-attendance" />
-                </Col>
-                <Col xl={3} md={6}>
-                    <StatCard icon={<CalendarCheckFill />} colorClass="soft-amber" label="Leave (This Month)" value={m.leave} to="/my-leave" />
-                </Col>
-                <Col xl={3} md={6}>
-                    <StatCard icon={<ClockFill />} colorClass="soft-blue" label="Late Days (This Month)" value={m.late} to="/my-attendance" />
-                </Col>
-            </Row>
-
-            <Row className="g-3 mb-3">
-                <Col lg={7}>
-                    <CardShell title={`Leave Balances (${new Date(data.today).getFullYear()})`}
-                        action={<Link to="/my-leave" className="small text-decoration-none">Apply / view</Link>}>
-                        {data.balances.length === 0 ? (
-                            <p className="text-muted text-center py-4 mb-0">No leave balances allocated.</p>
-                        ) : data.balances.map((b) => (
-                            <div className="feed-item" key={b.code}>
-                                <span className="feed-avatar"><CalendarCheckFill /></span>
-                                <div className="flex-grow-1">
-                                    <div className="fw-medium">{b.name} <span className="text-muted small">({b.code})</span></div>
-                                    <div className="small text-muted">{b.used} used of {b.total}</div>
-                                </div>
-                                <span className="pill-badge">{b.remaining} left</span>
-                            </div>
-                        ))}
-                    </CardShell>
-                </Col>
-                <Col lg={5}>
-                    <CardShell title="Upcoming Birthdays">
-                        <BirthdayList birthdays={data.upcoming_birthdays} />
-                    </CardShell>
-                </Col>
-            </Row>
-
-            <Row className="g-3">
-                <Col lg={4}>
-                    <CardShell title="Upcoming Holidays">
-                        {data.upcoming_holidays.length === 0 ? (
-                            <p className="text-muted text-center py-4 mb-0">No upcoming holidays.</p>
-                        ) : data.upcoming_holidays.map((h) => (
-                            <div className="feed-item" key={h.id}>
-                                <span className="feed-avatar"><CalendarEventFill /></span>
-                                <div className="flex-grow-1">
-                                    <div className="fw-medium">{h.name}</div>
-                                    <div className="small text-muted">{new Date(h.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
-                                </div>
-                            </div>
-                        ))}
-                    </CardShell>
-                </Col>
-                <Col lg={4}>
-                    <CardShell title="Upcoming Events" action={<Link to="/notice-board" className="small text-decoration-none">View all</Link>}>
-                        <EventFeed items={data.upcoming_events} />
-                    </CardShell>
-                </Col>
-                <Col lg={4}>
-                    <CardShell title="Announcements" action={<Link to="/announcements" className="small text-decoration-none">View all</Link>}>
-                        <AnnouncementFeed items={data.recent_announcements} />
-                    </CardShell>
-                </Col>
-            </Row>
-
-            <Row className="g-3 mt-0">
-                <Col lg={12}>
-                    <Card className="h-100">
-                        <Card.Body>
-                            <h6 className="hrms-card-title mb-3">Quick Access</h6>
-                            <Row className="g-2">
-                                <QuickTile to="/my-attendance" icon={<CheckCircleFill />} color="soft-green" label="Attendance" span={4} />
-                                <QuickTile to="/my-leave" icon={<CalendarCheckFill />} color="soft-amber" label="Apply Leave" span={4} />
-                                <QuickTile to="/my-payslips" icon={<PersonBadgeFill />} color="soft-teal" label="Payslips" span={4} />
-                                <QuickTile to="/my-profile" icon={<PersonBadgeFill />} color="soft-purple" label="My Profile" span={4} />
-                                <QuickTile to="/announcements" icon={<MegaphoneFill />} color="soft-blue" label="Announcements" span={4} />
-                                <QuickTile to="/notice-board" icon={<CalendarEventFill />} color="soft-purple" label="Notice Board" span={4} />
-                            </Row>
-                        </Card.Body>
-                    </Card>
-                </Col>
-            </Row>
-        </>
-    );
-}
-
 function BirthdayList({ birthdays }) {
     if (!birthdays || birthdays.length === 0) {
         return <p className="text-muted text-center py-5 mb-0">No birthdays in 30 days.</p>;
@@ -476,9 +363,9 @@ function BirthdayList({ birthdays }) {
     ));
 }
 
-function QuickTile({ to, icon, color, label, span = 3 }) {
+function QuickTile({ to, icon, color, label }) {
     return (
-        <Col xs={6} sm={4} md={span === 4 ? 4 : 3} lg={span === 4 ? 4 : true}>
+        <Col xs={6} sm={4} md={3} lg>
             <Link to={to} className="quick-tile">
                 <span className={`quick-icon ${color}`}>{icon}</span>
                 <span className="small fw-medium">{label}</span>
@@ -533,7 +420,7 @@ export default function Dashboard() {
             ) : data ? (
                 data.role === 'admin'
                     ? <AdminDashboard data={data} />
-                    : <EmployeeDashboard data={data} />
+                    : <EmployeeHome />
             ) : null}
         </div>
     );
