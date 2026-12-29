@@ -26,11 +26,11 @@ The accounts and their shared password are in `attendly-staging\accounts.txt`.
 Use a trusted private network, never public Wi-Fi. No router change is needed; do not forward port 8443.
 
 1. Find this computer's Wi-Fi address with `ipconfig`, for example 192.168.1.51.
-2. In PowerShell **as administrator**, from the project folder, close XAMPP to the network and open port 8443 to this Wi-Fi only:
+2. In PowerShell **as administrator**, from the project folder, let this Wi-Fi reach port 8443 and close everything else:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 on -Address 192.168.1.51
    ```
-   It adds three rules of its own and edits no existing rule. While they are in place, no other device can open anything on ports 80, 443, 3306, 5000 and 8000 of this computer. `start` refuses a Wi-Fi address until these rules are in place.
+   It must end with "READY". It adds five rules, then switches off the rule `DA-FW-Public-Stealth`, which blocks every incoming connection and would also stop the phones. `start` refuses a Wi-Fi address until this is in place. Do not run the Deutsche Antivirus project during the tests: it may change its own firewall rules.
 3. Restart staging on that address:
    ```bash
    bash scripts/local-staging.sh stop
@@ -41,7 +41,7 @@ Use a trusted private network, never public Wi-Fi. No router change is needed; d
    - **Android:** Settings, search "CA certificate", install the file. Android warns that the network may be monitored.
    - **iPhone:** open the file, then Settings > Profile Downloaded > Install. Then Settings > General > About > Certificate Trust Settings, and turn on "Attendly Staging Test CA".
 5. Open the address in Chrome or Safari.
-6. On the phone, `http://192.168.1.51/`, `https://192.168.1.51/` and `http://192.168.1.51:8000/` must **not** open. If one does, stop staging and check the firewall.
+6. On the phone, `http://192.168.1.51/`, `https://192.168.1.51/`, `http://192.168.1.51:5000/`, `http://192.168.1.51:8000/` and `http://192.168.1.51:47821/` must **not** open. If one does, stop staging and check the firewall.
 
 The certificate lasts 30 days and is limited to this computer's addresses. Its signing key is deleted when it is made. If the Wi-Fi address changes, repeat steps 3 and 4.
 
@@ -56,7 +56,7 @@ Then tap anything in the app. It must return to sign-in with a message.
 
 ## Clean up
 1. `bash scripts/local-staging.sh remove` stops the servers and deletes the folder.
-2. As administrator: `powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 off`. This also reopens XAMPP to the network, as before.
+2. As administrator: `powershell -ExecutionPolicy Bypass -File scripts\staging-firewall.ps1 off`. It switches the earlier rule on again, then removes ours. Do this before joining another network. It survives a restart, so do not forget it.
 3. Remove Attendly and the test certificate from each phone. On iPhone: Settings > General > VPN & Device Management.
 
 ## Phone test sheet
