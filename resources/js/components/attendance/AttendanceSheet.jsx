@@ -10,8 +10,8 @@ import CorrectionModal from './CorrectionModal';
 
 export default function AttendanceSheet() {
     const { can, isAdmin } = useAuth();
-    const [month, setMonth] = useState(7);
-    const [year, setYear] = useState(2025);
+    const [month, setMonth] = useState(() => Number(todayString().slice(5, 7)));
+    const [year, setYear] = useState(() => Number(todayString().slice(0, 4)));
     const [departmentId, setDepartmentId] = useState('');
     const [departments, setDepartments] = useState([]);
     const [sheet, setSheet] = useState(null);

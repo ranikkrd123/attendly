@@ -3,8 +3,6 @@ import { ConeStriped } from 'react-bootstrap-icons';
 import { useLocation } from 'react-router-dom';
 
 const TITLES = {
-    '/projects': 'Projects',
-    '/performance': 'Performance',
     '/reimbursement': 'Reimbursements',
     '/settings': 'System Settings',
 };

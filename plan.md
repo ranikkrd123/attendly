@@ -4,6 +4,8 @@
 > **Last updated:** July 2026  
 > **Status:** Foundation complete — MVP in progress
 
+> **Scope change, 29 December 2026:** Assets, Announcements, Notice Board and Directory were removed because they are not in the client specification. Their database tables and data are kept. Mentions of them below are history.
+
 ---
 
 ## Table of Contents

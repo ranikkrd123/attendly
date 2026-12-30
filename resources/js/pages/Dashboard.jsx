@@ -10,7 +10,6 @@ import {
     CashStack,
     PersonPlusFill,
     AwardFill,
-    MegaphoneFill,
     CalendarPlusFill,
     FileEarmarkTextFill,
     BarChartFill,
@@ -76,41 +75,6 @@ function whenLabel(days, isToday) {
     if (isToday) return 'Today';
     if (days === 1) return '1 Day';
     return `${days} Days`;
-}
-
-function AnnouncementFeed({ items }) {
-    if (!items || items.length === 0) {
-        return <p className="text-muted text-center py-4 mb-0">No announcements yet.</p>;
-    }
-    return items.map((a) => (
-        <Link to="/announcements" key={a.id} className="feed-item text-decoration-none text-body">
-            <span className="feed-avatar"><MegaphoneFill /></span>
-            <div className="flex-grow-1 min-w-0">
-                <div className="fw-medium text-truncate">{a.title}</div>
-                <div className="small text-muted">{a.day_label}</div>
-            </div>
-            {a.priority !== 'normal' && (
-                <span className={`pill-badge ${a.priority === 'urgent' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning-emphasis'}`}>
-                    {a.priority}
-                </span>
-            )}
-        </Link>
-    ));
-}
-
-function EventFeed({ items }) {
-    if (!items || items.length === 0) {
-        return <p className="text-muted text-center py-4 mb-0">No upcoming events.</p>;
-    }
-    return items.map((e) => (
-        <Link to="/notice-board" key={e.id} className="feed-item text-decoration-none text-body">
-            <span className="feed-avatar"><CalendarEventFill /></span>
-            <div className="flex-grow-1 min-w-0">
-                <div className="fw-medium text-truncate">{e.title}</div>
-                <div className="small text-muted">{e.day_label}{e.location ? ` · ${e.location}` : ''}</div>
-            </div>
-        </Link>
-    ));
 }
 
 /* ---------------- Admin ---------------- */
@@ -305,19 +269,6 @@ function AdminDashboard({ data }) {
                 </Col>
             </Row>
 
-            <Row className="g-3 mb-3">
-                <Col lg={6}>
-                    <CardShell title="Announcements" action={<Link to="/announcements" className="small text-decoration-none">View all</Link>}>
-                        <AnnouncementFeed items={data.recent_announcements} />
-                    </CardShell>
-                </Col>
-                <Col lg={6}>
-                    <CardShell title="Upcoming Events" action={<Link to="/notice-board" className="small text-decoration-none">View all</Link>}>
-                        <EventFeed items={data.upcoming_events} />
-                    </CardShell>
-                </Col>
-            </Row>
-
             <Card>
                 <Card.Body>
                     <h6 className="hrms-card-title mb-3">Quick Access</h6>
@@ -328,8 +279,6 @@ function AdminDashboard({ data }) {
                         <QuickTile to="/employees" icon={<PersonPlusFill />} color="soft-purple" label="Add Employee" />
                         <QuickTile to="/reports" icon={<BarChartFill />} color="soft-blue" label="Reports" />
                         <QuickTile to="/holidays" icon={<CalendarPlusFill />} color="soft-red" label="Holidays" />
-                        <QuickTile to="/announcements" icon={<MegaphoneFill />} color="soft-amber" label="Announcements" />
-                        <QuickTile to="/notice-board" icon={<CalendarEventFill />} color="soft-purple" label="Notice Board" />
                         <QuickTile to="/salary-structures" icon={<FileEarmarkTextFill />} color="soft-blue" label="Salary" />
                     </Row>
                 </Card.Body>

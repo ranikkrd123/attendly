@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Support\BusinessTime;
 use App\Http\Controllers\Controller;
-use App\Models\Notice;
-use App\Models\Announcement;
 use App\Models\AttendanceDaily;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -112,9 +110,6 @@ class DashboardController extends Controller
             'pending_requests' => $user->hasPermission('leave.view') ? $recentPending : [],
             'upcoming_holidays' => $upcomingHolidays,
             'upcoming_birthdays' => $this->upcomingBirthdays(),
-            'recent_announcements' => $this->recentAnnouncements(),
-            'upcoming_events' => $this->upcomingEvents(),
-            'pinned_policies' => $this->pinnedPolicies(),
             'today' => $today->format('Y-m-d'),
         ]);
     }
@@ -398,80 +393,9 @@ class DashboardController extends Controller
             'pending_leaves' => $pendingLeaves,
             'upcoming_holidays' => $upcomingHolidays,
             'upcoming_birthdays' => $this->upcomingBirthdays(),
-            'recent_announcements' => $this->recentAnnouncements(),
-            'upcoming_events' => $this->upcomingEvents(),
-            'pinned_policies' => $this->pinnedPolicies(),
             'today' => $today->format('Y-m-d'),
             'profile' => $profile,
         ]);
-    }
-
-    /**
-     * Latest published announcements for dashboard feed.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function recentAnnouncements(int $limit = 5): array
-    {
-        return Announcement::query()
-            ->published()
-            ->orderByDesc('published_at')
-            ->orderByDesc('created_at')
-            ->take($limit)
-            ->get(['id', 'title', 'priority', 'published_at', 'created_at'])
-            ->map(fn (Announcement $a) => [
-                'id' => $a->id,
-                'title' => $a->title,
-                'priority' => $a->priority,
-                'published_at' => $a->published_at?->toIso8601String(),
-                'day_label' => $a->published_at
-                    ? BusinessTime::local($a->published_at)->format('d M, Y')
-                    : BusinessTime::local($a->created_at)->format('d M, Y'),
-            ])
-            ->all();
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function upcomingEvents(int $limit = 5): array
-    {
-        return Notice::query()
-            ->ofType('event')
-            ->published()
-            ->whereDate('event_date', '>=', BusinessTime::todayString())
-            ->orderBy('event_date')
-            ->take($limit)
-            ->get(['id', 'title', 'event_date', 'event_end_date', 'location'])
-            ->map(fn (Notice $n) => [
-                'id' => $n->id,
-                'title' => $n->title,
-                'event_date' => $n->event_date?->format('Y-m-d'),
-                'day_label' => $n->event_date?->format('d M, Y'),
-                'location' => $n->location,
-            ])
-            ->all();
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function pinnedPolicies(int $limit = 3): array
-    {
-        return Notice::query()
-            ->ofType('policy')
-            ->published()
-            ->where('is_pinned', true)
-            ->orderByDesc('effective_date')
-            ->take($limit)
-            ->get(['id', 'title', 'category', 'effective_date'])
-            ->map(fn (Notice $n) => [
-                'id' => $n->id,
-                'title' => $n->title,
-                'category' => $n->category,
-                'day_label' => $n->effective_date?->format('d M, Y'),
-            ])
-            ->all();
     }
 
     /**

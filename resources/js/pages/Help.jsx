@@ -9,7 +9,7 @@ const QUESTIONS = [
     ['How do I punch in and out?', 'Open Home or Attendance and tap Punch In when you start and Punch Out when you finish. Signing in or out of Attendly does not punch you in or out.'],
     ['When is my location recorded?', 'Only at the moment you tap Punch In or Punch Out. Attendly does not follow your location at any other time.'],
     ['Attendly cannot get my location', 'Allow location for Attendly in your browser or phone settings and turn on GPS. If it still fails, tap Punch In or Punch Out, write the reason and send it to HR. The time counts once HR accepts it.'],
-    ['My attendance is missing or wrong', 'Punches from the biometric machine appear after HR imports them. If an older day is wrong, tell HR the date and your punch times.'],
+    ['My attendance is missing or wrong', 'Attendance comes from Punch In and Punch Out. If a day is wrong, tell HR the date and your punch times.'],
     ['Why does a day say "Missing punch"?', 'There is no check-out for that day, so the time between your first and last punch is not known. Contact HR to correct it.'],
     ['Is "First to last punch" my working time?', 'No. It is the time between your first and last punch of the day. Breaks are not deducted from it.'],
     ['I finished after midnight', 'Tap Punch Out as usual. The time counts for the day your shift started. If you forget and tap it more than 16 hours after Punch In, HR has to set the time.'],

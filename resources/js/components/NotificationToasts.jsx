@@ -6,8 +6,6 @@ import { X } from 'react-bootstrap-icons';
 const TYPE_STYLES = {
     leave: 'toast-leave',
     payroll: 'toast-payroll',
-    announcement: 'toast-announcement',
-    notice: 'toast-notice',
     profile: 'toast-profile',
     success: 'toast-success',
     warning: 'toast-warning',
@@ -17,8 +15,6 @@ const TYPE_STYLES = {
 const TYPE_ICON = {
     leave: '🗓️',
     payroll: '💰',
-    announcement: '📢',
-    notice: '📋',
     profile: '👤',
     success: '✅',
     warning: '⚠️',

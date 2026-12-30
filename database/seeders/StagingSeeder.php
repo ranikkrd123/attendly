@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Announcement;
 use App\Models\AttendancePunch;
 use App\Models\Department;
 use App\Models\Designation;
@@ -74,12 +73,6 @@ class StagingSeeder extends Seeder
             app(LeaveService::class)->ensureBalances($person, (int) BusinessTime::today()->format('Y'));
             app(NotificationService::class)->notify($person->user_id, 'Welcome to the test site', 'Everything here is invented.', '/my-profile');
         }
-
-        Announcement::create([
-            'title' => 'This is a test site', 'body' => 'All people and amounts on this site are invented.',
-            'priority' => 'normal', 'status' => 'published', 'published_at' => now(),
-            'created_by' => User::where('role', 'admin')->value('id'),
-        ]);
     }
 
     private function user(string $name, string $mailbox, string $role, string $password): User

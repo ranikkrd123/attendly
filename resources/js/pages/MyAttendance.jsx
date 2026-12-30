@@ -108,7 +108,7 @@ export default function MyAttendance() {
                     </Card>
 
                     <p className="small text-muted mt-3">
-                        Attendance comes from Punch In and Punch Out, and from the biometric machine once HR imports its records. If a day looks wrong, contact HR.
+                        Attendance comes from Punch In and Punch Out. If a day looks wrong, contact HR.
                     </p>
                 </>
             )}

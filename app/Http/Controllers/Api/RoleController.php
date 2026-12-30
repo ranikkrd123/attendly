@@ -27,7 +27,7 @@ class RoleController extends Controller
             'active_roles' => Role::where('is_active', true)->count(),
             'system_roles' => Role::where('is_system', true)->count(),
             'custom_roles' => Role::where('is_system', false)->count(),
-            'total_permissions' => Permission::count(),
+            'total_permissions' => Permission::inUse()->count(),
             'users_with_role' => User::whereNotNull('role_id')->count(),
         ]);
     }

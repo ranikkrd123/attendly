@@ -2,15 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Card, Col, ProgressBar, Row } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import {
-    BellFill, CalendarCheckFill, CalendarEventFill, CashStack, ChevronRight, Diagram3Fill, FileEarmarkTextFill,
-    LaptopFill, MegaphoneFill, QuestionCircleFill, ReceiptCutoff,
+    BellFill, CalendarCheckFill, CalendarEventFill, CashStack, ChevronRight, FileEarmarkTextFill,
+    QuestionCircleFill, ReceiptCutoff,
 } from 'react-bootstrap-icons';
 import api from '../api/client';
 import PunchCard from '../components/attendance/PunchCard';
 import EmployeeAvatar from '../components/EmployeeAvatar';
 import InstallCard from '../components/pwa/InstallCard';
 import { errorMessage, LoadError, Loading } from '../components/ui/States';
-import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { MONTHS, statusMeta } from '../utils/attendance';
 import { clock, duration, formatDate, formatINR, timeAgo } from '../utils/format';
@@ -98,15 +97,6 @@ export default function EmployeeHome() {
                 <Col lg={6}><RecentNotifications /></Col>
 
                 <Col lg={6}>
-                    <Section title="Announcements" to="/announcements">
-                        {data.recent_announcements.length === 0 && <p className="text-muted mb-0">No announcements yet.</p>}
-                        {data.recent_announcements.slice(0, 3).map((a) => (
-                            <FeedRow key={a.id} to="/announcements" icon={<MegaphoneFill />} title={a.title} sub={a.day_label} />
-                        ))}
-                    </Section>
-                </Col>
-
-                <Col lg={6}>
                     <Section title="Upcoming holidays">
                         {data.upcoming_holidays.length === 0 && <p className="text-muted mb-0">No upcoming holidays.</p>}
                         {data.upcoming_holidays.slice(0, 3).map((h) => (
@@ -114,16 +104,6 @@ export default function EmployeeHome() {
                         ))}
                     </Section>
                 </Col>
-
-                {data.upcoming_events.length > 0 && (
-                    <Col lg={6}>
-                        <Section title="Upcoming events" to="/notice-board">
-                            {data.upcoming_events.slice(0, 3).map((e) => (
-                                <FeedRow key={e.id} to="/notice-board" icon={<CalendarEventFill />} title={e.title} sub={[e.day_label, e.location].filter(Boolean).join(' · ')} />
-                            ))}
-                        </Section>
-                    </Col>
-                )}
 
                 {data.upcoming_birthdays.length > 0 && (
                     <Col lg={6}>
@@ -187,7 +167,7 @@ function Today({ today, date }) {
             {today.missing_checkout && <div className="small text-muted mt-2">No check-out yet today.</div>}
             {waiting && (
                 <div className="small text-muted mt-2">
-                    Attendance appears after HR imports the biometric machine records.
+                    Your attendance appears after you punch in.
                 </div>
             )}
         </Section>
@@ -261,13 +241,10 @@ function FeedRow({ to, icon, title, sub, strong = true }) {
 }
 
 function MoreLinks() {
-    const { can } = useAuth();
     const links = [
         { to: '/my-leave', label: 'Apply for leave', icon: <CalendarCheckFill />, color: 'amber' },
         { to: '/my-documents', label: 'Documents', icon: <FileEarmarkTextFill />, color: 'blue' },
         { to: '/reimbursement', label: 'Reimbursements', icon: <ReceiptCutoff />, color: 'teal' },
-        { to: '/my-assets', label: 'My assets', icon: <LaptopFill />, color: 'purple' },
-        ...(can('directory.view') ? [{ to: '/directory', label: 'Directory', icon: <Diagram3Fill />, color: 'green' }] : []),
         { to: '/help', label: 'Help & Support', icon: <QuestionCircleFill />, color: 'red' },
     ];
 

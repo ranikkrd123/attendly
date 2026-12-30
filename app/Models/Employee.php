@@ -161,26 +161,4 @@ class Employee extends Model
     {
         return trim($this->first_name.' '.($this->last_name ?? ''));
     }
-
-    /** @param  bool  $includePrivate  Phone and joining date, for staff who manage employees. */
-    public function toDirectoryArray(bool $includePrivate = false): array
-    {
-        return [
-            'id' => $this->id,
-            'employee_code' => $this->employee_code,
-            'first_name' => $this->first_name,
-            'last_name' => $this->last_name,
-            'name' => $this->full_name,
-            'email' => $this->email,
-            'phone' => $includePrivate ? $this->phone : null,
-            'department' => $this->department?->name,
-            'department_id' => $this->department_id,
-            'designation' => $this->designation?->name,
-            'designation_id' => $this->designation_id,
-            'manager_id' => $this->manager_id,
-            'manager_name' => $this->manager?->full_name,
-            'joining_date' => $includePrivate ? $this->joining_date?->format('Y-m-d') : null,
-            'has_profile_photo' => $this->hasProfilePhoto(),
-        ];
-    }
 }

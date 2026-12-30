@@ -95,7 +95,7 @@ class User extends Authenticatable
         }
 
         if ($role->slug === 'super_admin') {
-            return Permission::pluck('key')->all();
+            return Permission::inUse()->pluck('key')->all();
         }
 
         return $role->permissions->pluck('key')->all();

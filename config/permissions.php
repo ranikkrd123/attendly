@@ -40,25 +40,9 @@ return [
         'label' => 'Salary Structures',
         'actions' => ['view', 'create', 'edit', 'delete'],
     ],
-    'assets' => [
-        'label' => 'Assets',
-        'actions' => ['view', 'create', 'edit', 'delete'],
-    ],
     'documents' => [
         'label' => 'Documents',
         'actions' => ['view', 'create', 'edit', 'delete'],
-    ],
-    'announcements' => [
-        'label' => 'Announcements',
-        'actions' => ['view', 'create', 'edit', 'delete'],
-    ],
-    'notice_board' => [
-        'label' => 'Notice Board',
-        'actions' => ['view', 'create', 'edit', 'delete'],
-    ],
-    'directory' => [
-        'label' => 'Directory',
-        'actions' => ['view'],
     ],
     'reports' => [
         'label' => 'Reports',

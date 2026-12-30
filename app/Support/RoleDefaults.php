@@ -28,7 +28,7 @@ final class RoleDefaults
                 'access_level' => 'admin',
                 'permissions' => $modules([
                     'dashboard', 'employees', 'departments', 'designations', 'attendance', 'leave', 'holidays',
-                    'assets', 'documents', 'announcements', 'notice_board', 'directory', 'reports',
+                    'documents', 'reports',
                 ]),
             ],
             'payroll_admin' => [
@@ -39,7 +39,6 @@ final class RoleDefaults
                     ...$modules(['payroll', 'salary_structures', 'reports']),
                     'dashboard.view', 'employees.view', 'departments.view', 'designations.view',
                     'attendance.view', 'attendance.export', 'leave.view', 'holidays.view',
-                    'announcements.view', 'notice_board.view', 'directory.view',
                 ],
             ],
             'manager' => [
@@ -48,7 +47,7 @@ final class RoleDefaults
                 'access_level' => 'employee',
                 'permissions' => [
                     'dashboard.view', 'attendance.view', 'leave.view', 'leave.approve',
-                    'directory.view', 'reports.view', 'announcements.view', 'notice_board.view',
+                    'reports.view',
                 ],
             ],
             'team_lead' => [
@@ -56,15 +55,14 @@ final class RoleDefaults
                 'description' => 'View team attendance and leave.',
                 'access_level' => 'employee',
                 'permissions' => [
-                    'dashboard.view', 'attendance.view', 'leave.view', 'directory.view',
-                    'announcements.view', 'notice_board.view',
+                    'dashboard.view', 'attendance.view', 'leave.view',
                 ],
             ],
             'employee' => [
                 'name' => 'Employee',
-                'description' => 'Self-service access: own attendance, leave, payslips, and company info.',
+                'description' => 'Self-service access: own attendance, leave, payslips and documents.',
                 'access_level' => 'employee',
-                'permissions' => ['dashboard.view', 'announcements.view', 'notice_board.view', 'directory.view'],
+                'permissions' => ['dashboard.view'],
             ],
         ];
     }

@@ -3,10 +3,6 @@
 use App\Http\Controllers\Api\EmployeeProfileController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\DocumentController;
-use App\Http\Controllers\Api\AssetController;
-use App\Http\Controllers\Api\DirectoryController;
-use App\Http\Controllers\Api\NoticeController;
-use App\Http\Controllers\Api\AnnouncementController;
 use App\Http\Controllers\Api\AttendanceImportController;
 use App\Http\Controllers\Api\AttendanceSheetController;
 use App\Http\Controllers\Api\AuditLogController;
@@ -84,21 +80,6 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('settings/branding', [CompanySettingController::class, 'branding']);
 
-    Route::get('announcements', [AnnouncementController::class, 'index'])->middleware('permission:announcements.view');
-    Route::get('announcements/attachments/{attachment}/download', [AnnouncementController::class, 'downloadAttachment'])->middleware('permission:announcements.view');
-
-    Route::get('notices/options', [NoticeController::class, 'options'])->middleware('permission:notice_board.view');
-    Route::get('notices', [NoticeController::class, 'index'])->middleware('permission:notice_board.view');
-    Route::get('notices/attachments/{attachment}/download', [NoticeController::class, 'downloadAttachment'])->middleware('permission:notice_board.view');
-
-    Route::get('directory/stats', [DirectoryController::class, 'stats'])->middleware('permission:directory.view');
-    Route::get('directory/filters', [DirectoryController::class, 'filters'])->middleware('permission:directory.view');
-    Route::get('directory/org-chart', [DirectoryController::class, 'orgChart'])->middleware('permission:directory.view');
-    Route::get('directory', [DirectoryController::class, 'index'])->middleware('permission:directory.view');
-    Route::get('directory/{employee}', [DirectoryController::class, 'show'])->middleware('permission:directory.view');
-
-    Route::get('assets/my', [AssetController::class, 'myAssets']);
-
     Route::get('documents/my', [DocumentController::class, 'myDocuments']);
 
     Route::get('profile/me', [EmployeeProfileController::class, 'show']);
@@ -140,27 +121,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('documents/{document}', [DocumentController::class, 'show']);
 
     Route::middleware('admin')->group(function () {
-        Route::get('assets/stats', [AssetController::class, 'stats'])->middleware('permission:assets.view');
-        Route::get('assets/options', [AssetController::class, 'options'])->middleware('permission:assets.view');
-        Route::get('assets', [AssetController::class, 'index'])->middleware('permission:assets.view');
-        Route::post('assets', [AssetController::class, 'store'])->middleware('permission:assets.create');
-        Route::get('assets/{asset}', [AssetController::class, 'show'])->middleware('permission:assets.view');
-        Route::put('assets/{asset}', [AssetController::class, 'update'])->middleware('permission:assets.edit');
-        Route::delete('assets/{asset}', [AssetController::class, 'destroy'])->middleware('permission:assets.delete');
-        Route::post('assets/{asset}/assign', [AssetController::class, 'assign'])->middleware('permission:assets.edit');
-        Route::post('assets/{asset}/return', [AssetController::class, 'returnAsset'])->middleware('permission:assets.edit');
 
-        Route::get('notices/stats', [NoticeController::class, 'stats'])->middleware('permission:notice_board.create|notice_board.edit');
-        Route::post('notices', [NoticeController::class, 'store'])->middleware('permission:notice_board.create');
-        Route::match(['put', 'post'], 'notices/{notice}', [NoticeController::class, 'update'])->middleware('permission:notice_board.edit');
-        Route::delete('notices/{notice}', [NoticeController::class, 'destroy'])->middleware('permission:notice_board.delete');
-        Route::delete('notices/{notice}/attachments/{attachment}', [NoticeController::class, 'destroyAttachment'])->middleware('permission:notice_board.edit');
-
-        Route::get('announcements/stats', [AnnouncementController::class, 'stats'])->middleware('permission:announcements.create|announcements.edit');
-        Route::post('announcements', [AnnouncementController::class, 'store'])->middleware('permission:announcements.create');
-        Route::match(['put', 'post'], 'announcements/{announcement}', [AnnouncementController::class, 'update'])->middleware('permission:announcements.edit');
-        Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->middleware('permission:announcements.delete');
-        Route::delete('announcements/{announcement}/attachments/{attachment}', [AnnouncementController::class, 'destroyAttachment'])->middleware('permission:announcements.edit');
         Route::get('departments', [DepartmentController::class, 'index'])->middleware('permission:departments.view');
         Route::get('departments/{department}', [DepartmentController::class, 'show'])->middleware('permission:departments.view');
         Route::post('departments', [DepartmentController::class, 'store'])->middleware('permission:departments.create');
@@ -247,6 +208,4 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('permission:roles.delete');
     });
 
-    Route::get('announcements/{announcement}', [AnnouncementController::class, 'show'])->middleware('permission:announcements.view');
-    Route::get('notices/{notice}', [NoticeController::class, 'show'])->middleware('permission:notice_board.view');
 });

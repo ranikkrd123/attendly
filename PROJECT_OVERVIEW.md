@@ -168,11 +168,8 @@ The PF, ESI and PT figures are the defaults. They can be changed under Statutory
 | Dashboard | Admins see company totals and charts. Employees see their month, balances and profile progress |
 | Reports | Attendance, leave and payroll, with charts, Excel, PDF and saved filters |
 | Notifications | The browser checks for new ones every 8 seconds. In-app only |
-| Announcements, Notice Board | Draft, published or archived posts with attachments. Policies can be pinned |
-| Directory | Employee search and an organisation chart based on each person's manager |
-| Assets | Stock, assignment, return and history |
 | Documents | HR uploads files per employee and chooses whether the employee can see them |
-| Roles | Five built-in roles and an editor for 64 permissions |
+| Roles | Five built-in roles and an permission editor |
 | Settings | Company details, regional, email and branding |
 
 ---
@@ -186,8 +183,9 @@ The PF, ESI and PT figures are the defaults. They can be changed under Statutory
 | Attendance | `attendance_imports`, `attendance_punches`, `attendance_daily` |
 | Leave | `leave_types`, `leave_balances`, `leave_requests` |
 | Payroll | `salary_structures`, `salary_components`, `payroll_settings`, `payroll_adjustments`, `payroll_runs`, `payslips` |
-| Communication | `announcements`, `notices`, their attachment tables, `notifications` |
-| Other | `assets`, `asset_assignments`, `employee_documents`, `saved_reports`, `company_settings` |
+| Communication | `notifications` |
+| Other | `employee_documents`, `saved_reports`, `company_settings` |
+| No longer used, data kept | `announcements`, `notices`, their attachment tables, `assets`, `asset_assignments` |
 
 `employees` is the centre of the design. A login (`users`) is linked through `employees.user_id`. An admin with no linked employee record cannot use My Attendance, My Leave or My Payslips.
 
@@ -213,14 +211,14 @@ The PF, ESI and PT figures are the defaults. They can be changed under Statutory
 | 10 | Holidays | Mostly done | Optional holidays are treated the same as normal ones |
 | 11 | Payroll | Mostly done | Tax slabs, arrears, employer PF and ESI |
 | 12 | Expenses | Not built | "Reimbursement" is a Coming Soon page |
-| 13 | Assets | Done | |
-| 14 | Performance | Not built | Coming Soon page |
+| 13 | Assets | Removed on 29 December 2026 | Not in the client specification |
+| 14 | Performance | Not built | Not in the client specification |
 | 15 | Recruitment | Not built | |
 | 16 | Training | Not built | |
 | 17 | Documents | Partial | Uploads work. No letters or templates |
-| 18 | Announcements | Done | |
-| 19 | Notice Board | Done | |
-| 20 | Directory | Done | |
+| 18 | Announcements | Removed on 29 December 2026 | Not in the client specification |
+| 19 | Notice Board | Removed on 29 December 2026 | Not in the client specification |
+| 20 | Directory | Removed on 29 December 2026 | Not in the client specification |
 | 21 | Reports | Partial | No attrition or joining reports |
 | 22 | Notifications | Partial | In-app only, apart from one optional email to HR |
 | 23 | Settings | Partial | Several settings have no effect |
@@ -247,7 +245,6 @@ The PF, ESI and PT figures are the defaults. They can be changed under Statutory
 
 - The rule that blocks leave until the profile is complete
 - Profile completion tracking and daily reminders
-- Coming Soon page for Projects
 
 ---
 

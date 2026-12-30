@@ -6,8 +6,6 @@ import { useNotifications } from '../context/NotificationContext';
 const TYPE_ICON = {
     leave: '🗓️',
     payroll: '💰',
-    announcement: '📢',
-    notice: '📋',
     profile: '👤',
     success: '✅',
     warning: '⚠️',

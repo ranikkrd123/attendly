@@ -38,20 +38,4 @@ class NotificationService
             $this->notify($id, $title, $body, $link, $type);
         }
     }
-
-    /**
-     * Notify every login user (e.g. company-wide announcement). Optionally skip the actor.
-     */
-    public function notifyAllUsers(
-        string $title,
-        ?string $body = null,
-        ?string $link = null,
-        string $type = 'info',
-        ?int $exceptUserId = null,
-    ): void {
-        User::query()
-            ->when($exceptUserId, fn ($q) => $q->where('id', '!=', $exceptUserId))
-            ->pluck('id')
-            ->each(fn ($id) => $this->notify($id, $title, $body, $link, $type));
-    }
 }

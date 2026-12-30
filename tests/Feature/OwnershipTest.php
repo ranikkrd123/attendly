@@ -67,22 +67,6 @@ class OwnershipTest extends HrmsTestCase
         $this->as($b->user)->getJson("/api/documents/{$hidden->id}/download")->assertNotFound();
     }
 
-    public function test_the_directory_hides_private_fields(): void
-    {
-        [$a, $b] = [$this->employee('A1'), $this->employee('B1', ['phone' => '9876501234', 'whatsapp_phone' => '9876505678'])];
-
-        foreach (['/api/directory', "/api/directory/{$b->id}", '/api/directory/org-chart', '/api/directory?search=9876501234'] as $url) {
-            $body = $this->as($a->user)->getJson($url)->assertOk()->getContent();
-            $this->assertStringNotContainsString('9876501234', $body, $url);
-            $this->assertStringNotContainsString('9876505678', $body, $url);
-            $this->assertStringNotContainsString('2025-01-01', $body, $url);
-        }
-
-        // Searching by a phone number must not confirm whose it is.
-        $this->assertStringNotContainsString('B1', $this->as($a->user)->getJson('/api/directory?search=9876501234')->getContent());
-        $this->assertStringContainsString('9876501234', $this->as($this->user('hr'))->getJson('/api/directory?search=9876501234')->getContent());
-    }
-
     public function test_salary_and_documents_need_their_own_permission_on_the_employee_page(): void
     {
         $e = $this->employee();
